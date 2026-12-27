@@ -1,6 +1,8 @@
-# A real value is public the moment it is pushed, so a push whose commits change the recorded
-# profiles runs the real-values check first. A branch new to the remote, or one whose remote commit
-# is not here, is checked for every commit no remote branch holds yet.
+# A real value is public the moment it is pushed, so a push whose commits change the stand-in runs
+# the real-values checks first: one on each file under src/stand-in/ that each pushed commit
+# changes, as that commit holds it, and one on the working tree. A branch new to the remote, or one
+# whose remote commit is not here, is checked for every commit no remote branch holds yet.
+commits=""
 while read -r _local_ref local_sha _remote_ref remote_sha; do
     case "$local_sha" in *[!0]*) ;; *) continue ;; esac
     range="$local_sha --not --remotes"
@@ -12,8 +14,10 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
             ;;
     esac
     # The range is left unquoted, since it can be a commit followed by `--not --remotes`.
-    if [ -n "$(git log --format=%H $range -- src/stand-in/profiles/)" ]; then
-        npm run test:real-values
-        exit $?
-    fi
+    commits="$commits $(git rev-list $range -- src/stand-in/)"
 done
+if [ -n "$(echo "$commits" | tr -d ' \n')" ]; then
+    # The commits are left unquoted, so each is its own argument.
+    node scripts/real-values.mjs $commits || exit 1
+    npm run test:real-values || exit 1
+fi

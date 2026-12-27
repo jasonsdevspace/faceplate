@@ -64,7 +64,7 @@ npm run verify
 
 `npm run prepare` sets up three hooks, one that lints and formats the staged files, one that holds
 each commit message to the house style, and one that runs the real-values check before a push that
-changes the stand-in's profiles. It runs by name, since the `.npmrc` turns npm's install scripts
+changes the stand-in. It runs by name, since the `.npmrc` turns npm's install scripts
 off and npm skips `prepare` with them.
 
 `npm run verify` runs what CI runs on every pull request: the type check of the scripts and the
@@ -83,8 +83,9 @@ and the V4 Plus when unset. It takes the login `admin` and `admin`.
 `npm run test:real-values` checks that no recorded answer holds one of the test devices' real
 values. It reads the list from `STAND_IN_REAL_VALUES`, one value a line, or from the file
 `STAND_IN_REAL_VALUES_FILE` names, which has to sit outside the repository. It runs apart from
-`npm run verify`, so the checks need no list, and the push hook runs it whenever a pushed commit
-changes the profiles.
+`npm run verify`, so the checks need no list, and it needs nothing installed. Whenever a pushed
+commit changes the stand-in, the push hook runs it, and checks each file under `src/stand-in/` that
+each pushed commit changes, as that commit holds it.
 
 ## Project layout
 

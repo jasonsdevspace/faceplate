@@ -18,7 +18,7 @@
         "installs": "check-installs",
         "test": "vitest",
         "test:run": "vitest run",
-        "test:real-values": "vitest run --config vitest.real-values.config.ts",
+        "test:real-values": "node --test scripts/real-values.test.mjs",
         "verify": "npm run type-check && npm run lint && npm run format:check && npm run prose && npm run node-check && npm run installs && npm run test:run",
         "prepare": "husky || true",
         "stand-in": "node scripts/stand-in-server.mjs"
