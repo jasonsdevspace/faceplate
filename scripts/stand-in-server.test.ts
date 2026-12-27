@@ -2,6 +2,8 @@
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer, request } from 'node:http';
+import { connect } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,7 +12,7 @@ import { WebSocket } from 'ws';
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
 import type { Profile } from '../src/stand-in/stand-in.ts';
-import { createStandInServer } from './stand-in-server.mjs';
+import { createStandInServer, standInHandlers } from './stand-in-server.mjs';
 
 const profiles: readonly Profile[] = [v2, v4plus];
 
@@ -146,8 +148,8 @@ describe.each(profiles)('the stand-in server on the $name profile', (profile) =>
 });
 
 /** What the command prints and how it ends, given a STAND_IN_PROFILE, or none when undefined. */
-const runCommand = async (profile: string | undefined) => {
-    const env: NodeJS.ProcessEnv = { ...process.env, STAND_IN_PORT: '0' };
+const runCommand = async (profile: string | undefined, port = '0') => {
+    const env: NodeJS.ProcessEnv = { ...process.env, STAND_IN_PORT: port };
     delete env['STAND_IN_PROFILE'];
     if (profile !== undefined) env['STAND_IN_PROFILE'] = profile;
     const child = spawn(process.execPath, [COMMAND], { env });
@@ -190,5 +192,101 @@ describe('the stand-in command', () => {
         expect(code).toBe(1);
         expect(stderr).toMatch(/\bv2\b/);
         expect(stderr).toMatch(/\bv4plus\b/);
+    });
+});
+
+describe("the stand-in command's port", () => {
+    it.each(['http', '-1', '1.5', '65536', '99999999', ''])(
+        'stops on STAND_IN_PORT=%j with a message naming it',
+        async (port) => {
+            const { code, stderr, model } = await runCommand('v2', port);
+            expect(model).toBeUndefined();
+            expect(code).toBe(1);
+            expect(stderr).toMatch(/^STAND_IN_PORT is .* from 0 to 65535/);
+            expect(stderr).not.toMatch(/^\s+at /m);
+        }
+    );
+});
+
+/** How a server answers a request that a web `Request` cannot hold, written by hand. */
+const statusOf = (port: number, method: string, host: string) =>
+    new Promise<number | undefined>((resolve, reject) => {
+        const sent = request(
+            {
+                port,
+                host: 'localhost',
+                method,
+                path: '/api/info',
+                setHost: false,
+                headers: { Host: host },
+            },
+            (response) => {
+                response.resume();
+                resolve(response.statusCode);
+            }
+        );
+        sent.on('error', reject);
+        sent.end();
+    });
+
+/** Starts a server on a free port, and returns the port. */
+const listening = async (server: ReturnType<typeof createServer>) => {
+    server.listen(0, 'localhost');
+    await once(server, 'listening');
+    const address = server.address();
+    return typeof address === 'object' && address !== null ? address.port : 0;
+};
+
+describe('a request the stand-in cannot read', () => {
+    it.each([
+        ['the method TRACE', 'TRACE', 'localhost'],
+        ['the host [', 'GET', '['],
+    ])('answers %s with 400, and keeps serving', async (_case, method, host) => {
+        const server = createStandInServer(v4plus);
+        const port = await listening(server);
+        expect(await statusOf(port, method, host)).toBe(400);
+        expect(await statusOf(port, 'GET', 'localhost')).toBe(401);
+        server.close();
+    });
+
+    it('hands the error to next when mounted', async () => {
+        const { handleRequest } = standInHandlers(v4plus);
+        const errors: unknown[] = [];
+        const server = createServer((incoming, outgoing) => {
+            void handleRequest(incoming, outgoing, (error?: unknown) => {
+                errors.push(error);
+                outgoing.statusCode = 500;
+                outgoing.end();
+            });
+        });
+        const port = await listening(server);
+        expect(await statusOf(port, 'TRACE', 'localhost')).toBe(500);
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toBeInstanceOf(Error);
+        server.close();
+    });
+
+    it('ends an upgrade it cannot read without upgrading, and keeps serving', async () => {
+        const server = createStandInServer(v4plus);
+        const port = await listening(server);
+        const socket = connect(port, 'localhost');
+        let received = '';
+        socket.on('data', (chunk: Buffer) => (received += chunk.toString()));
+        socket.write(
+            [
+                'GET /api/ws HTTP/1.1',
+                'Host: [',
+                'Connection: Upgrade',
+                'Upgrade: websocket',
+                'Sec-WebSocket-Version: 13',
+                'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+                '',
+                '',
+            ].join('\r\n')
+        );
+        await once(socket, 'close');
+        expect(received).not.toMatch(/^HTTP\/1\.1 101/);
+        expect(await statusOf(port, 'GET', 'localhost')).toBe(401);
+        server.close();
     });
 });

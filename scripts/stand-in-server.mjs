@@ -83,10 +83,8 @@ export const standInHandlers = (profile) => {
     /**
      * @param {IncomingMessage & { originalUrl?: string }} incoming
      * @param {ServerResponse} outgoing
-     * @param {() => void} [next]
      */
-    const handleRequest = async (incoming, outgoing, next) => {
-        if (next && !isApi(incoming)) return next();
+    const serve = async (incoming, outgoing) => {
         const response = await standIn.fetch(requestOf(incoming, await bodyOf(incoming)));
         outgoing.statusCode = response.status;
         for (const [name, value] of response.headers)
@@ -94,6 +92,26 @@ export const standInHandlers = (profile) => {
         const cookies = response.headers.getSetCookie();
         if (cookies.length > 0) outgoing.setHeader('Set-Cookie', cookies);
         outgoing.end(Buffer.from(await response.arrayBuffer()));
+    };
+
+    /**
+     * Serves a request, or hands it on. A request the web's `Request` cannot hold, such as one with
+     * a method it forbids or a host that is no address, answers 400 rather than ending the
+     * process, or goes to `next` as an error when the handler is mounted.
+     *
+     * @param {IncomingMessage & { originalUrl?: string }} incoming
+     * @param {ServerResponse} outgoing
+     * @param {(error?: unknown) => void} [next]
+     */
+    const handleRequest = async (incoming, outgoing, next) => {
+        if (next && !isApi(incoming)) return next();
+        try {
+            await serve(incoming, outgoing);
+        } catch (error) {
+            if (next) return next(error);
+            if (!outgoing.headersSent) outgoing.statusCode = 400;
+            outgoing.end();
+        }
     };
 
     /**
@@ -138,7 +156,8 @@ export const standInHandlers = (profile) => {
      */
     const handleUpgrade = (incoming, socket, head) => {
         if (!isApi(incoming)) return false;
-        void upgrade(incoming, socket, head);
+        // An upgrade the web's `Request` cannot hold ends its socket rather than the process.
+        upgrade(incoming, socket, head).catch(() => socket.destroy());
         return true;
     };
 
@@ -159,16 +178,35 @@ export const createStandInServer = (profile) => {
     return server;
 };
 
+/**
+ * The port `STAND_IN_PORT` names, or 8081 when it names none.
+ *
+ * @param {string | undefined} value
+ * @returns {number}
+ * @throws {Error} naming the variable, when it is not a whole number from 0 to 65535
+ */
+export const portNamed = (value) => {
+    if (value === undefined) return 8081;
+    const port = /^\d{1,5}$/.test(value) ? Number(value) : NaN;
+    if (!(port <= 65535))
+        throw new Error(
+            `STAND_IN_PORT is ${JSON.stringify(value)}, and it has to be a whole number from 0 to 65535, or unset for 8081.`
+        );
+    return port;
+};
+
 if (import.meta.main) {
     let profile;
+    let port;
     try {
         profile = profileNamed(process.env['STAND_IN_PROFILE']);
+        port = portNamed(process.env['STAND_IN_PORT']);
     } catch (error) {
         console.error(error instanceof Error ? error.message : error);
         process.exit(1);
     }
     const server = createStandInServer(profile);
-    server.listen(Number(process.env['STAND_IN_PORT'] ?? 8081), 'localhost', () => {
+    server.listen(port, 'localhost', () => {
         const address = server.address();
         const port = typeof address === 'object' && address ? address.port : '';
         console.log(`The stand-in serves the ${profile.name} profile at http://localhost:${port}`);
