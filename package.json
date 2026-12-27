@@ -1,0 +1,47 @@
+{
+    "name": "faceplate",
+    "private": true,
+    "description": "An unofficial web UI for PiKVM, built on design-kit.",
+    "license": "MIT",
+    "type": "module",
+    "engines": {
+        "node": ">=24 <25"
+    },
+    "scripts": {
+        "type-check": "tsc -p scripts",
+        "lint": "eslint .",
+        "lint:fix": "eslint . --fix",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "prose": "check-prose",
+        "node-check": "check-node",
+        "installs": "check-installs",
+        "test": "vitest",
+        "test:run": "vitest run",
+        "verify": "npm run type-check && npm run lint && npm run format:check && npm run prose && npm run node-check && npm run installs && npm run test:run",
+        "prepare": "husky || true"
+    },
+    "lint-staged": {
+        "*.{ts,tsx,js,mjs}": [
+            "eslint --fix",
+            "prettier --write"
+        ],
+        "*.{json,md,yml,yaml,css,html}": [
+            "prettier --write"
+        ]
+    },
+    "prettier": "@jasonsdevspace/config/prettier",
+    "devDependencies": {
+        "@jasonsdevspace/config": "0.2.1",
+        "@jasonsdevspace/prose-check": "0.4.1",
+        "@jasonsdevspace/repo-check": "0.8.0",
+        "@types/node": "24.19.2",
+        "eslint": "10.15.0",
+        "husky": "^9.1.7",
+        "lint-staged": "^17.7.0",
+        "prettier": "3.10.1",
+        "typescript": "6.0.3",
+        "typescript-eslint": "8.75.0",
+        "vitest": "^5.1.2"
+    }
+}
