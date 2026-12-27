@@ -17,7 +17,7 @@ export default defineConfig(
     ...typed({
         tsconfigRootDir: import.meta.dirname,
         // The files at the root, which no tsconfig.json includes.
-        allowDefaultProject: ['vitest.config.ts', 'vitest.real-values.config.ts'],
+        allowDefaultProject: ['vitest.config.ts'],
     }),
     ...tests(),
     {
@@ -58,10 +58,26 @@ export default defineConfig(
                     selector: `ImportExpression[source.value=/${nodeModulePattern}/]`,
                     message: nodeRefused,
                 },
+                {
+                    // A template literal, by its text before any expression, which is the whole
+                    // name when it has none and `node:` when it builds the rest.
+                    selector: `ImportExpression > TemplateLiteral.source > TemplateElement:first-child[value.cooked=/${nodeModulePattern}/]`,
+                    message: nodeRefused,
+                },
             ],
             'no-restricted-globals': [
                 'error',
-                ...['process', 'Buffer', 'global', 'require', '__dirname'].map((name) => ({
+                ...[
+                    'process',
+                    'Buffer',
+                    'global',
+                    'require',
+                    'module',
+                    'exports',
+                    '__dirname',
+                    '__filename',
+                    'setImmediate',
+                ].map((name) => ({
                     name,
                     message: nodeRefused,
                 })),

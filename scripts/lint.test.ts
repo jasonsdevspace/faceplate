@@ -47,11 +47,18 @@ const forms: [string, string][] = [
     ["export * from 'path';\n", 'no-restricted-imports'],
     ["export const load = () => import('node:fs');\n", 'no-restricted-syntax'],
     ["export const load = () => import('crypto');\n", 'no-restricted-syntax'],
+    ['export const load = () => import(`node:fs`);\n', 'no-restricted-syntax'],
+    ['export const load = () => import(`fs`);\n', 'no-restricted-syntax'],
+    ['export const load = (name: string) => import(`node:${name}`);\n', 'no-restricted-syntax'],
     ["export const home = process.env['HOME'];\n", 'no-restricted-globals'],
     ["export const bytes = Buffer.from('a');\n", 'no-restricted-globals'],
     ['export const root = global;\n', 'no-restricted-globals'],
     ["export const fs: unknown = require('fs');\n", 'no-restricted-globals'],
     ['export const here = __dirname;\n', 'no-restricted-globals'],
+    ['export const here = __filename;\n', 'no-restricted-globals'],
+    ['export const own = module;\n', 'no-restricted-globals'],
+    ['export const own = exports;\n', 'no-restricted-globals'],
+    ['export const later = setImmediate;\n', 'no-restricted-globals'],
 ];
 
 // Linting with types starts a TypeScript program, which takes longer than a test's usual limit.
@@ -65,6 +72,11 @@ describe('the lint on the stand-in', { timeout: 30_000 }, () => {
             "import { readFileSync } from 'node:fs';\n\nexport const read = readFileSync;\n";
         expect(await nodeRulesBroken(code, 'scripts/stand-in-server.mjs')).toEqual([]);
         expect(await nodeRulesBroken(code, 'src/stand-in/tests/stand-in.test.ts')).toEqual([]);
+    });
+
+    it('allows an import() of a package whose name starts like a Node module', async () => {
+        const code = 'export const load = () => import(`pathe`);\n';
+        expect(await nodeRulesBroken(code, 'src/stand-in/stand-in.ts')).toEqual([]);
     });
 
     it('allows the core as it is', async () => {
