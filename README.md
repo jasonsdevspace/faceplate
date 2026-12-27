@@ -62,18 +62,35 @@ npm run prepare
 npm run verify
 ```
 
-`npm run prepare` sets up two hooks, one that lints and formats the staged files and one that holds
-each commit message to the house style. It runs by name, since the `.npmrc` turns npm's install
-scripts off and npm skips `prepare` with them.
+`npm run prepare` sets up three hooks, one that lints and formats the staged files, one that holds
+each commit message to the house style, and one that runs the real-values check before a push that
+changes the stand-in's profiles. It runs by name, since the `.npmrc` turns npm's install scripts
+off and npm skips `prepare` with them.
 
-`npm run verify` runs what CI runs on every pull request: the type check of the scripts, the lint
-rules, the formatting, a prose check, a check that everything names the Node version in `.nvmrc`, a
-check that npm runs no install scripts or fetches a package from git or an address, and the tests,
-which hold the workflows to the rules every workflow follows.
+`npm run verify` runs what CI runs on every pull request: the type check of the scripts and the
+stand-in, the lint rules, the formatting, a prose check, a check that everything names the Node
+version in `.nvmrc`, a check that npm runs no install scripts or fetches a package from git or an
+address, and the tests, which hold the workflows to the rules every workflow follows and the
+stand-in to kvmd's answers.
+
+### The stand-in
+
+The tests run against a stand-in for the kvmd API, which replays answers recorded from two PiKVMs,
+a DIY V2 and a V4 Plus, with every name, serial and address replaced. `npm run stand-in` serves it
+alone on port 8081, or on `STAND_IN_PORT`. `STAND_IN_PROFILE` chooses the device, `v2` or `v4plus`,
+and the V4 Plus when unset. It takes the login `admin` and `admin`.
+
+`npm run test:real-values` checks that no recorded answer holds one of the test devices' real
+values. It reads the list from `STAND_IN_REAL_VALUES`, one value a line, or from the file
+`STAND_IN_REAL_VALUES_FILE` names, which has to sit outside the repository. It runs apart from
+`npm run verify`, so the checks need no list, and the push hook runs it whenever a pushed commit
+changes the profiles.
 
 ## Project layout
 
-- `scripts/` holds the workflow test and the module it reads the repository with.
+- `src/stand-in/` holds the stand-in for the kvmd API, its recorded profiles and its tests.
+- `scripts/` holds the stand-in's Node server, the real-values check, the workflow and lint tests,
+  and the module the tests read the repository with.
 - `.github/` holds the workflows, Dependabot's settings, the security policy, the contributing
   guide, and the templates for issues and pull requests.
 - `docs/decisions/` holds the decision records.
