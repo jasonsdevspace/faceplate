@@ -3,8 +3,13 @@ import { builtinModules } from 'node:module';
 import { base, tests, typed } from '@jasonsdevspace/config/eslint';
 import { defineConfig } from 'eslint/config';
 
-/** Every module Node holds, which the stand-in's core may not import by either of its names. */
-const nodeModuleNames = builtinModules.map((name) => name.replace(/[/]/g, '\\/')).join('|');
+/**
+ * Every module Node holds, which the stand-in's core may not import by either of its names. Each
+ * name is escaped whole, `/` included, since the pattern sits in a selector's regular expression.
+ */
+const nodeModuleNames = builtinModules
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
+    .join('|');
 const nodeModulePattern = `^(?:node:.*|${nodeModuleNames})$`;
 const nodeRefused = 'The stand-in runs in a browser too, so it uses nothing of Node.';
 
