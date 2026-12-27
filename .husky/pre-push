@@ -1,0 +1,19 @@
+# A real value is public the moment it is pushed, so a push whose commits change the recorded
+# profiles runs the real-values check first. A branch new to the remote, or one whose remote commit
+# is not here, is checked for every commit no remote branch holds yet.
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    range="$local_sha --not --remotes"
+    case "$remote_sha" in
+        *[!0]*)
+            if git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+                range="$remote_sha..$local_sha"
+            fi
+            ;;
+    esac
+    # The range is left unquoted, since it can be a commit followed by `--not --remotes`.
+    if [ -n "$(git log --format=%H $range -- src/stand-in/profiles/)" ]; then
+        npm run test:real-values
+        exit $?
+    fi
+done

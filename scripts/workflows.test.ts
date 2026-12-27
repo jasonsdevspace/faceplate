@@ -250,3 +250,27 @@ describe('the CI workflow', () => {
         );
     });
 });
+
+describe('the real-values secret', () => {
+    const ci = workflows.get('.github/workflows/ci.yml') ?? '';
+
+    it('reaches the real-values step alone, under its env', () => {
+        const holding = [...workflows].flatMap(([path, text]) =>
+            stepsOf(uncommented(text))
+                .filter((step) => /\bsecrets\b/.test(step))
+                .map((step) => `${path} ${/name: *(.+)/.exec(step)?.[1] ?? step}`)
+        );
+        expect(holding).toEqual(['.github/workflows/ci.yml Real values check']);
+        const [step = ''] = stepsOf(uncommented(ci)).filter((each) => /\bsecrets\b/.test(each));
+        expect(step).toMatch(/^ {14}run: npm run test:real-values$/m);
+        expect(step).toMatch(
+            /^ {14}env:\n {18}STAND_IN_REAL_VALUES: \$\{\{ secrets\.STAND_IN_REAL_VALUES \}\}\s*$/m
+        );
+        expect(step.match(/\bsecrets\b/g)).toHaveLength(1);
+        const total = [...workflows].reduce(
+            (count, [, text]) => count + (uncommented(text).match(/\bsecrets\b/g)?.length ?? 0),
+            0
+        );
+        expect(total).toBe(1);
+    });
+});

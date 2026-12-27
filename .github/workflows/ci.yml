@@ -63,3 +63,10 @@ jobs:
 
             - name: Unit tests
               run: npm run test:run
+
+            # The real-values check alone receives the list of the test devices' real values, so no
+            # other step can read it. A pull request from a fork is given no secret, so it fails here.
+            - name: Real values check
+              run: npm run test:real-values
+              env:
+                  STAND_IN_REAL_VALUES: ${{ secrets.STAND_IN_REAL_VALUES }}
