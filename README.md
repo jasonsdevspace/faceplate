@@ -1,0 +1,89 @@
+# Faceplate
+
+**A web UI for PiKVM, designed with design-kit.**
+
+PiKVM turns a small computer into a KVM over IP, so you can use another computer's screen, keyboard
+and mouse from a browser, down to its startup screen. Faceplate is the design for a new PiKVM web
+UI that uses my design system, [design-kit](https://github.com/jasonsdevspace/design-kit). It has
+two parts. A dashboard shows the device and each computer on its PiKVM Switch, and a console shows
+the remote screen. It is designed to install on the device as a PiKVM extra beside the stock UI,
+and to talk only to the device's own API. The repository holds the decisions behind that design,
+the checks every change runs and a ledger of the pieces design-kit lacks.
+
+Faceplate is not affiliated with or endorsed by the PiKVM project.
+
+## Why I started it
+
+PiKVM's own UI does everything a KVM needs. I wanted one that works like the rest of my projects,
+by keyboard and screen reader as well as by mouse, in light and dark themes and in forced colors,
+and that shows each computer on a PiKVM Switch at a glance. Building it on design-kit also puts
+design-kit to work on an app unlike the ones already built on it. Each piece design-kit lacks has an
+entry in [a ledger](docs/design-kit-gaps.md), where it is weighed for a move into design-kit.
+
+## Supported devices
+
+Faceplate supports only the current PiKVM OS. The lowest supported version of kvmd, the service
+behind PiKVM's API, is 4.248, and it rises to the current kvmd with each release. A newer kvmd is
+never refused. Faceplate is designed for a DIY PiKVM V2 with an HDMI-to-CSI bridge and a PiKVM V4
+Plus with the PiKVM Switch. Other models are expected to work, but they are not checked.
+
+## Decisions
+
+The decisions that had a real alternative, with the options rejected and what each costs, are in
+[the decision records](docs/decisions/README.md):
+
+1. [Every line is written against the kvmd API, under
+   MIT](docs/decisions/0001-every-line-is-written-against-the-kvmd-api.md)
+2. [Faceplate installs as a PiKVM extra](docs/decisions/0002-faceplate-installs-as-a-pikvm-extra.md)
+3. [The UI is written in React with TypeScript](docs/decisions/0003-react-with-typescript.md)
+4. [Releases are published on GitHub, not
+   npm](docs/decisions/0004-releases-are-published-on-github.md)
+5. [Only the current PiKVM OS is
+   supported](docs/decisions/0005-only-the-current-pikvm-os-is-supported.md)
+6. [The pieces design-kit lacks are built in Faceplate
+   first](docs/decisions/0006-the-pieces-design-kit-lacks-are-built-in-faceplate-first.md)
+
+Each piece Faceplate builds because design-kit has none that fits has an entry in [the
+ledger](docs/design-kit-gaps.md).
+
+## Dev setup
+
+How to contribute is in [CONTRIBUTING.md](.github/CONTRIBUTING.md), and how to report a security
+issue is in [SECURITY.md](.github/SECURITY.md).
+
+You need [Node.js 24](https://nodejs.org/) and Git. The version is in `.nvmrc`, so `nvm use` picks
+it.
+
+```bash
+git clone https://github.com/jasonsdevspace/faceplate.git
+cd faceplate
+npm ci
+npm run prepare
+npm run verify
+```
+
+`npm run prepare` sets up two hooks, one that lints and formats the staged files and one that holds
+each commit message to the house style. It runs by name, since the `.npmrc` turns npm's install
+scripts off and npm skips `prepare` with them.
+
+`npm run verify` runs what CI runs on every pull request: the type check of the scripts, the lint
+rules, the formatting, a prose check, a check that everything names the Node version in `.nvmrc`, a
+check that npm runs no install scripts or fetches a package from git or an address, and the tests,
+which hold the workflows to the rules every workflow follows.
+
+## Project layout
+
+- `scripts/` holds the workflow test and the module it reads the repository with.
+- `.github/` holds the workflows, Dependabot's settings, the security policy, the contributing
+  guide, and the templates for issues and pull requests.
+- `docs/decisions/` holds the decision records.
+- `docs/design-kit-gaps.md` is the ledger of pieces design-kit lacks.
+
+## Names and trademarks
+
+PiKVM is a trademark of its owners, and Faceplate uses the name only to say what it is designed
+to work with.
+
+## License
+
+The code is under the [MIT License](LICENSE).
