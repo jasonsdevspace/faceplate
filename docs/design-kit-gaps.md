@@ -1,0 +1,87 @@
+# The pieces design-kit lacks
+
+Faceplate builds its screens from my design system, design-kit, and builds a piece here only where
+design-kit has none that fits, as [record
+6](decisions/0006-the-pieces-design-kit-lacks-are-built-in-faceplate-first.md) sets out. This
+ledger holds an entry for each such piece, so that after each phase the pieces can be weighed for a
+move into design-kit with what each would cost.
+
+## How an entry is weighed
+
+At each phase's review, each entry is read and given an outcome:
+
+- **A gap.** design-kit has nothing that fits, and the piece stays here.
+- **Covered by design-kit.** A design-kit piece does the job, and Faceplate uses it.
+- **Unchecked.** A design-kit piece may do the job, and has not been tried on a screen.
+- **Moving.** The piece should be design-kit's, and its design-kit issue is filed, with Faceplate's
+  code as the start.
+- **Moved.** The piece ships in design-kit, and Faceplate uses design-kit's.
+
+A piece moves when another app would use it, when the platform or the leading libraries, such as
+React Aria and Radix, handle the same job, and when a generic piece can be drawn apart from kvmd's
+protocol. Its bytes count against design-kit's size budgets.
+
+Each entry says what the piece does, the closest design-kit piece and where it falls short, where
+Faceplate's version lives, whether another app would use it, what ties it to React or to kvmd, what
+a move would take, its design-kit issue once filed, and its outcome with the date it was last
+weighed. Once its piece is built, an entry also gives its gzipped bytes and the tests that hold it
+to design-kit's conventions.
+
+## A remote screen
+
+- **What it does.** Shows the device's video and captures the keyboard and pointer while it has
+  focus, with a way out by keyboard and a status that screen readers announce.
+- **Closest design-kit piece.** None. design-kit's pieces take input for the page itself, and none
+  hands every key, the system shortcuts included, to another computer.
+- **Where it lives.** The console screen.
+- **Another app.** Any remote desktop or KVM in a browser would use it. The browser's Keyboard Lock
+  and Pointer Lock APIs are the platform's part of the job, and neither React Aria nor Radix has
+  such a piece.
+- **Ties.** None to React beyond its own component. The video and the input messages are kvmd's
+  protocol. A generic piece would stop at the
+  surface: focus, capture, the way out and the status, with the stream and the messages left to the
+  app.
+- **What a move would take.** The surface drawn apart from the kvmd adapter, and design-kit's
+  hand checks with a screen reader on each platform.
+- **Outcome.** A gap, as of December 27, 2026.
+
+## A status light
+
+- **What it does.** Shows a device's state, such as online, busy or off, in a form that does not
+  rely on color alone.
+- **Closest design-kit piece.** The badge, whose words say what it means, never its color alone,
+  and which forced colors draw as an edge around the words. A page sets its colors for each state
+  by a class of its own. A change of state is announced through the status line.
+- **Where it lives.** The dashboard.
+- **Another app.** Most dashboards show a state like this.
+- **Ties.** None to React or to kvmd beyond the states it is given.
+- **What a move would take.** Nothing, since the badge and the status line cover it.
+- **Outcome.** Covered by design-kit, as of December 27, 2026.
+
+## A grid of screen thumbnails
+
+- **What it does.** Shows a snapshot of each computer on the PiKVM Switch, with a way to pick one.
+- **Closest design-kit piece.** Tiled rows, `dk-rows-tiles`, whose rows can each be a button with a
+  picture. Where it may fall short is in marking the computer in use, and in a snapshot that
+  refreshes in place without moving focus or being announced each time.
+- **Where it lives.** The dashboard.
+- **Another app.** A gallery or a switcher of any kind.
+- **Ties.** None to React. The snapshots come from kvmd's API, and the tiles need only their images
+  and names.
+- **What a move would take.** If it is a gap, a state on tiled rows for the one in use, with its
+  name for a screen reader.
+- **Outcome.** Unchecked against tiled rows, as of December 27, 2026.
+
+## An on-screen keyboard
+
+- **What it does.** Sends keys a visitor's own keyboard cannot, such as a system shortcut, or any
+  key from a phone.
+- **Closest design-kit piece.** The button grid, a pad of plain keys and toggles, which can hold
+  the keys and the modifiers that stay down. Where it falls short is that its cells share one
+  size, while a keyboard's rows hold keys of different widths, such as Shift and the space bar.
+- **Where it lives.** The console screen.
+- **Another app.** A remote desktop, or a kiosk with no keyboard.
+- **Ties.** None to React. The keys go out as kvmd's input messages, which the app sends.
+- **What a move would take.** Cells of different widths in the button grid, with the arrow keys
+  moving between rows of uneven length.
+- **Outcome.** Unchecked against the button grid, as of December 27, 2026.
