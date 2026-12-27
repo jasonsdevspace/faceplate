@@ -12,10 +12,11 @@ on:
 permissions:
     contents: read
 
-# A newer push to a pull request supersedes the run in progress. A run on main is never canceled,
-# so each merge is checked in turn.
+# A newer push to a pull request supersedes the run in progress. Each push to main has a group of
+# its own, by its commit, since a group holds only one waiting run and a newer one would replace it,
+# so every merge is checked, and none is ever canceled.
 concurrency:
-    group: ci-${{ github.ref }}
+    group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The install below skips its packages' install scripts, so no dependency runs code here by being

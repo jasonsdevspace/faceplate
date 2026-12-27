@@ -244,9 +244,9 @@ describe('the CI workflow', () => {
         expect(uncommented(ci)).toMatch(/^ {4}push:\n {8}branches: \[main\]\n/m);
     });
 
-    it('cancels a superseded run on a pull request alone, so a run on main waits its turn', () => {
+    it('cancels a superseded run on a pull request alone, and gives each push to main a run of its own', () => {
         expect(ci).toMatch(
-            /^concurrency:\n {4}group: ci-\$\{\{ github\.ref \}\}\n {4}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/m
+            /^concurrency:\n {4}group: ci-\$\{\{ github\.event_name == 'push' && github\.sha \|\| github\.ref \}\}\n {4}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/m
         );
     });
 });

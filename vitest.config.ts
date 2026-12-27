@@ -2,8 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
     test: {
-        // The scripts read the repository and run in Node. Each project takes every test file in its
-        // folders, wherever it sits, so none is linted and never run.
+        // The scripts read the repository and run in Node, so their tests run there.
         projects: [
             {
                 extends: true,
