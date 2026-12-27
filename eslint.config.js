@@ -1,5 +1,12 @@
+import { builtinModules } from 'node:module';
+
 import { base, tests, typed } from '@jasonsdevspace/config/eslint';
 import { defineConfig } from 'eslint/config';
+
+/** Every module Node holds, which the stand-in's core may not import by either of its names. */
+const nodeModuleNames = builtinModules.map((name) => name.replace(/[/]/g, '\\/')).join('|');
+const nodeModulePattern = `^(?:node:.*|${nodeModuleNames})$`;
+const nodeRefused = 'The stand-in runs in a browser too, so it uses nothing of Node.';
 
 /*
  * The house's presets from @jasonsdevspace/config, which every project repository takes, and after
@@ -10,7 +17,7 @@ export default defineConfig(
     ...typed({
         tsconfigRootDir: import.meta.dirname,
         // The files at the root, which no tsconfig.json includes.
-        allowDefaultProject: ['vitest.config.ts'],
+        allowDefaultProject: ['vitest.config.ts', 'vitest.real-values.config.ts'],
     }),
     ...tests(),
     {
@@ -22,6 +29,43 @@ export default defineConfig(
         rules: {
             '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
             '@typescript-eslint/no-non-null-assertion': 'error',
+        },
+    },
+    {
+        // The stand-in's core runs in the demo's page as well as in Node, so it may not reach for
+        // anything of Node's, by an import, an import() or a global. Its tests and the dev server's
+        // adapter run in Node alone and may.
+        files: ['src/stand-in/*.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: builtinModules.map((name) => ({
+                        name,
+                        message: nodeRefused,
+                    })),
+                    patterns: [
+                        {
+                            group: ['node:*'],
+                            message: nodeRefused,
+                        },
+                    ],
+                },
+            ],
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: `ImportExpression[source.value=/${nodeModulePattern}/]`,
+                    message: nodeRefused,
+                },
+            ],
+            'no-restricted-globals': [
+                'error',
+                ...['process', 'Buffer', 'global', 'require', '__dirname'].map((name) => ({
+                    name,
+                    message: nodeRefused,
+                })),
+            ],
         },
     }
 );
