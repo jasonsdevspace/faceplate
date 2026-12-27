@@ -17,8 +17,8 @@ npm run verify
 
 - **CI** runs `npm run verify`'s checks in its "Lint and test" job, on every pull request and on
   every push to main.
-- **Pull request message** holds a pull request's title and body to the commit message check, each
-  time either changes.
+- **Pull request message** holds a pull request's title and body to the commit message check, when a
+  pull request opens, each time its title or body changes, and on each push.
 
 Both are required before a pull request can merge.
 
@@ -29,8 +29,8 @@ clauses, American spelling, no issue numbers in comments, and no notes about the
 list of what is left to do, in anything a reader sees. A commit message says what changed and why in
 plain sentences, with no em dash or semicolon, and names the work rather than whatever tool wrote
 it, which the prose check's `check-commit-message` command enforces. `npm run prepare` sets that
-check up as a hook on each commit, beside one that lints and formats the staged files, and CI runs
-it on a pull request's title and body.
+check up as a hook on each commit, beside one that lints and formats the staged files, and the Pull
+request message workflow runs it on a pull request's title and body.
 
 ## Issues
 
