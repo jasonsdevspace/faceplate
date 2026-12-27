@@ -18,18 +18,15 @@ the release by another route.
 
 ## Decision
 
-Option B. Each release is a GitHub Release, with its build attached. This record settles where a
-release is published. The form it takes there, a pacman package and an install script, is settled
-with the packaging work, and a pacman package can be attached to a release as it is.
+Option B. Each release is a GitHub Release, with what installs it on a device attached.
 
 ## Consequences
 
 - Nothing is published to npm, so no npm account, token or provenance setup is needed.
-- Until a package exists, an update reaches a device only when its owner installs the new release
-  by hand, so a security fix waits for them.
-- A package that names the kvmd it needs must give a lowest version only. An upper bound would hold
-  back PiKVM OS updates, security fixes included.
+- An owner updates by installing the new release, so a security fix waits for them.
+- Whatever installs a release names the lowest kvmd it needs, and no highest. An upper bound would
+  hold back PiKVM OS updates, security fixes included.
 
 ## How it is tested
 
-- Review of each pull request, since no workflow publishes a release yet.
+- Review of each pull request.

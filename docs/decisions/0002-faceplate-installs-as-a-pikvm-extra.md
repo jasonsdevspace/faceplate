@@ -6,10 +6,11 @@
 
 Faceplate is a web UI for a PiKVM, so it has to be served to a browser and reach the device's API
 with the visitor's login. PiKVM serves its own UI and API through nginx, and it takes add-ons
-called extras: a folder in `/usr/share/kvmd/extras/` with a `manifest.yaml`, which adds a tile to
-PiKVM's start page, and an `nginx.ctx-server.conf`, which adds routes to the same server. PiKVM's
-web terminal ships this way, as the `kvmd-webterm` package. Faceplate also runs no code of its own
-on the device, so what it installs is static files and their routes.
+called extras. An extra has a folder in `/usr/share/kvmd/extras/` with a `manifest.yaml`, which
+adds a tile to PiKVM's start page, and may add an `nginx.ctx-server.conf` with routes of its own.
+Its static files sit in `/usr/share/kvmd/web/extras/`, which kvmd's nginx already serves. PiKVM's
+web terminal ships this way, as the `kvmd-webterm` package. Faceplate runs no code of its own on the
+device, so what it installs is static files and their settings.
 
 ## Options
 
@@ -27,20 +28,23 @@ of PiKVM OS writes them back.
 
 ## Decision
 
-Option D. Faceplate is built into an extra folder: the static files, a `manifest.yaml` and an
-`nginx.ctx-server.conf`. The page is served from the device's own address, so it calls the API
-with the login PiKVM already holds, with no cross-origin setup and no second login.
+Option D. Faceplate installs as an extra: its `manifest.yaml` in `/usr/share/kvmd/extras/faceplate`
+and its static files in `/usr/share/kvmd/web/extras/faceplate`, as `kvmd-webterm` lays out its own.
+The page is served from the device's own address, so it calls the API with the login PiKVM already
+holds, with no cross-origin setup and no second login. An `nginx.ctx-server.conf` is added only for
+a route kvmd's own does not give.
 
 ## Consequences
 
-- An extra's routes get no login by being included. Each location in Faceplate's nginx file puts
-  itself behind PiKVM's login check, as `kvmd-webterm`'s do, and a mistake there would serve the UI
-  to anyone on the network.
-- The page lives under `/extras/` on a device and at another path for the demo, so one build has to
-  work at either path, with every address in it relative.
+- kvmd's nginx sets its login check once for the whole server, and includes each extra's routes in
+  that server, so they inherit it. A visitor with no session is sent to PiKVM's login page. A route
+  that writes `auth_request off` would serve Faceplate to anyone on the network, so none of
+  Faceplate's does.
+- The page lives under `/extras/faceplate/` on a device and at another path for the demo, so one
+  build has to work at either path, with every address in it relative.
 - The stock UI stays installed beside Faceplate, so a visitor can always reach it.
-- Removing the folder and reloading nginx removes Faceplate.
+- Removing the two folders removes Faceplate.
 
 ## How it is tested
 
-- Review of each pull request, since no build writes the extra yet.
+- Review of each pull request.

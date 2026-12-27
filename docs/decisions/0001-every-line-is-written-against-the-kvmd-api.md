@@ -15,18 +15,18 @@ ATX power and the PiKVM Switch.
 
 **A. Reuse the stock UI's code.** Rejected. The console's stream and keyboard handling are already
 written there, and the protocol's corners are already solved. But Faceplate would become GPL-3.0,
-and design-kit's pieces could never move the other way without the same license.
+and a piece built here could not move into design-kit without bringing GPL-3.0 with it.
 
 **B. Write every line against the API.** Chosen.
 
 ## Decision
 
 Option B. Faceplate is MIT, and every line of it is written from the API's documentation and what
-the API answers. Where the documentation stops, as with the keyboard and mouse messages on the
-WebSocket and video over WebRTC, the protocol is learned by reading the stock UI and kvmd as a
+the API answers. Where the documentation stops, as with most of the input messages on the WebSocket
+and video over WebRTC, the protocol is learned by reading the stock UI and kvmd as a
 source of facts: message names, fields and the order they come in. No code is copied or
-paraphrased from either, and the extra's nginx file is written fresh rather than adapted from
-another extra's.
+paraphrased from either, and any nginx file the extra needs is written fresh rather than
+adapted from another extra's.
 
 ## Consequences
 
@@ -42,4 +42,3 @@ another extra's.
 
 - Review of each pull request. Copied source is not a dependency, so no tool that reads the
   lockfile or the licenses can find it.
-- `LICENSE` holds the MIT license, and `package.json` names it.

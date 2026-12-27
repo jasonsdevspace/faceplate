@@ -11,9 +11,9 @@ pointer events arrive many times a second.
 
 ## Options
 
-**A. Plain JavaScript or TypeScript, as PiKVM's own UI is written.** Rejected. It ships no runtime,
-but every screen would redraw by hand as the state changes, and design-kit's React components could
-not be used.
+**A. Plain JavaScript, as PiKVM's own UI is written, or plain TypeScript.** Rejected. It ships no
+runtime, but every screen would redraw by hand as the state changes, and design-kit's React
+components could not be used.
 
 **B. Preact.** Rejected. It keeps React's model with a much smaller runtime, but design-kit's
 components are built and tested against React, and a compatibility layer would sit between them.
@@ -36,5 +36,5 @@ outside React's state, handled by the elements they arrive on.
 
 ## How it is tested
 
-- `npm run type-check` holds the code to the shared strict config.
+- `npm run type-check` holds the repository's TypeScript to the shared strict config.
 - `npm run lint` refuses type assertions and non-null assertions in TypeScript.

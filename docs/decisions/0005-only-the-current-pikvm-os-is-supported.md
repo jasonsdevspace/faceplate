@@ -8,7 +8,7 @@ Faceplate reads kvmd's API, and the API gains fields and endpoints from one kvmd
 next. Supporting every version that has the endpoints Faceplate needs means testing against each,
 and a fix written for one may need a workaround for another. PiKVM OS updates kvmd as a package
 with the rest of the system, so a device that takes its updates runs the current kvmd. kvmd 4.248
-is current today.
+was current when this record was written, on December 27, 2026.
 
 ## Options
 
@@ -21,8 +21,8 @@ the range grows with every release.
 ## Decision
 
 Option B. Each release supports the kvmd that is current when it ships, so the lowest supported
-version rises with each release. It is kvmd 4.248 today. Nothing newer than the floor is refused.
-Three places enforce it:
+version rises with each release, from 4.248. Nothing newer than the floor is refused. Three places
+enforce it:
 
 - The README and the security policy state the lowest supported version and the devices Faceplate
   is built for.
@@ -32,7 +32,7 @@ Three places enforce it:
   floor.
 
 The script and the dashboard read the floor from one file, and a test holds the README and the
-security policy to it, so the number is written once.
+security policy to it.
 
 ## Consequences
 
@@ -41,8 +41,8 @@ security policy to it, so the number is written once.
 - Each release is checked against one kvmd version, the current one.
 - A kvmd newer than a release is not refused, so a device that updates PiKVM OS keeps Faceplate
   working wherever the API has not changed.
+- The floor is raised by hand in each place that names it at each release.
 
 ## How it is tested
 
-- Review of each pull request. The README and the security policy name the floor, and the script,
-  the dashboard and the file they read come with the screens and the packaging.
+- Review of each pull request.
