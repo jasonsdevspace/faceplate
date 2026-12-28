@@ -32,7 +32,8 @@ const LOGIN = '/login';
 export const standInPlugin = (profile) => {
     /** @type {{ core: ReturnType<typeof createStandIn>, handlers: ReturnType<typeof standInHandlers> } | undefined} */
     let served;
-    // The profile is read as a server starts, so a build never reads STAND_IN_PROFILE.
+    // The profile is read on the first request rather than here, since a build calls this too and
+    // must never read STAND_IN_PROFILE.
     const serving = () => {
         if (!served) {
             const chosen = profile ?? profileNamed(process.env['STAND_IN_PROFILE']);
@@ -60,7 +61,8 @@ export const standInPlugin = (profile) => {
     };
 
     /**
-     * Whether kvmd would refuse the request's session, by the stand-in's `/api/auth/check`.
+     * Whether kvmd would refuse the request's session, by the stand-in's `/api/auth/check`. Any
+     * answer but a 200 refuses it, as nginx's `auth_request` does.
      *
      * @param {IncomingMessage} incoming
      */
@@ -70,7 +72,7 @@ export const standInPlugin = (profile) => {
         const check = await serving().core.fetch(
             new Request('http://localhost/api/auth/check', { headers })
         );
-        return check.status === 401 || check.status === 403;
+        return check.status !== 200;
     };
 
     /**
@@ -81,8 +83,9 @@ export const standInPlugin = (profile) => {
     const gate = async (incoming, outgoing, next) => {
         const path = new URL(incoming.originalUrl ?? incoming.url ?? '/', 'http://localhost')
             .pathname;
-        if (path.startsWith('/api/'))
-            return serving().handlers.handleRequest(incoming, outgoing, next);
+        // The stand-in answers every path that resolves into `/api/`, with no `next` to hand one
+        // on, so a raw path such as `/extras/faceplate/x/../../../api/` never reaches the page.
+        if (path.startsWith('/api/')) return serving().handlers.handleRequest(incoming, outgoing);
         if (path === LOGIN) return logIn(outgoing);
         if (await refused(incoming)) {
             outgoing.statusCode = 302;

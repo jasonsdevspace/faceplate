@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -25,6 +26,25 @@ const ask = (origin: string, path: string, cookie?: string) =>
     fetch(new URL(path, origin), {
         redirect: 'manual',
         headers: cookie ? { Cookie: cookie } : {},
+    });
+
+/**
+ * A GET of a path exactly as it is written, with no cookie. `fetch` resolves `..` before it sends a
+ * path, and `node:http` sends it as it is, as a client set on reaching the page can.
+ */
+const askRaw = (origin: string, path: string) =>
+    new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const { hostname, port } = new URL(origin);
+        const asking = request({ hostname, port, path }, (answer) => {
+            let body = '';
+            answer.setEncoding('utf8');
+            answer.on('data', (chunk: string) => {
+                body += chunk;
+            });
+            answer.on('end', () => resolve({ status: answer.statusCode ?? 0, body }));
+        });
+        asking.on('error', reject);
+        asking.end();
     });
 
 /** The first `info` frame on `/api/ws`, or the refusal's status. */
@@ -136,6 +156,22 @@ describe.each(servers)('the %s server', (_name, start) => {
         expect(login.headers.getSetCookie()).toEqual([SESSION_COOKIE]);
         expect((await ask(server.origin, PAGE, COOKIE)).status).toBe(200);
     });
+
+    it.each([
+        [`${PAGE}x/../../../api/`, '/api/'],
+        [`${PAGE}x/../../../api/info`, '/api/info'],
+        [`${PAGE}x/%2e%2e/%2e%2e/%2e%2e/api/`, '/api/'],
+    ])(
+        'answers %s as the stand-in answers %s with no session, never with the page',
+        async (raw, resolved) => {
+            const answer = await askRaw(server.origin, raw);
+            const standIn = await ask(server.origin, resolved);
+            expect(answer.status).toBe(standIn.status);
+            expect(answer.status).toBeGreaterThanOrEqual(400);
+            expect(answer.body).toBe(await standIn.text());
+            expect(answer.body).not.toMatch(/<html|<!doctype/i);
+        }
+    );
 
     it('carries the cookie to /api/info, and refuses it without', async () => {
         expect((await ask(server.origin, '/api/info')).status).toBe(401);
