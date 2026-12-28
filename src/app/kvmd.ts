@@ -64,19 +64,29 @@ const hostOf = (info: unknown): string | undefined => text(field(info, 'node', '
 const versionOf = (info: unknown): string | undefined =>
     text(field(info, 'system', 'kvmd', 'version'));
 
+/**
+ * How long `/api/info` may take before the page calls the API unreachable, in milliseconds. It
+ * comes before the first HTML's reload line at 10 seconds, so a device that takes the connection and
+ * never answers shows the failure and Try again, rather than a line that blames the page's script.
+ */
+export const INFO_DEADLINE = 8000;
+
 export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => {
     const api = (path: string) => new URL(`api/${path}`, base);
 
     /**
-     * The device's host name and kvmd version from `/api/info`. It throws `SessionEnded` when kvmd
-     * refuses the session, and `Unreachable` for anything else that keeps the page from them.
+     * Reads `/api/info` under the signal given, with `failure` naming what an error on the way
+     * throws.
      */
-    const info = async (signal?: AbortSignal): Promise<DeviceInfo> => {
+    const read = async (
+        bounded: AbortSignal,
+        failure: (message: string, error: unknown) => unknown
+    ): Promise<DeviceInfo> => {
         let response: Response;
         try {
-            response = await fetch(new Request(api('info'), { signal: signal ?? null }));
+            response = await fetch(new Request(api('info'), { signal: bounded }));
         } catch (error) {
-            throw new Unreachable('The kvmd API could not be reached.', { cause: error });
+            throw failure('The kvmd API could not be reached.', error);
         }
         if (response.status === 401 || response.status === 403)
             throw new SessionEnded(response.status);
@@ -85,7 +95,7 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
         try {
             body = await response.json();
         } catch (error) {
-            throw new Unreachable('The kvmd API answered with no JSON.', { cause: error });
+            throw failure('The kvmd API answered with no JSON.', error);
         }
         const result = field(body, 'result');
         const host = hostOf(result);
@@ -93,6 +103,37 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
         if (host === undefined || kvmd === undefined)
             throw new Unreachable('The kvmd API answered with no host name or kvmd version.');
         return { host, kvmd };
+    };
+
+    /**
+     * The device's host name and kvmd version from `/api/info`. It throws `SessionEnded` when kvmd
+     * refuses the session, and `Unreachable` for anything else that keeps the page from them, an
+     * answer that has not come by `INFO_DEADLINE` included. Once the signal given aborts, it throws
+     * that abort instead, since the page itself stopped the load.
+     */
+    const info = async (signal?: AbortSignal): Promise<DeviceInfo> => {
+        // A timer of the page's own rather than `AbortSignal.timeout`, so a test's fake clock
+        // can run the deadline down.
+        const timer = new AbortController();
+        const deadline = timer.signal;
+        const timeout = setTimeout(() => {
+            timer.abort(new DOMException('The kvmd API did not answer in time.', 'TimeoutError'));
+        }, INFO_DEADLINE);
+        const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline;
+        try {
+            return await read(bounded, (message, error) => {
+                if (signal?.aborted) {
+                    const reason: unknown = signal.reason;
+                    return reason;
+                }
+                return new Unreachable(
+                    deadline.aborted ? 'The kvmd API did not answer in time.' : message,
+                    { cause: error }
+                );
+            });
+        } finally {
+            clearTimeout(timeout);
+        }
     };
 
     /**

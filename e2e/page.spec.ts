@@ -102,6 +102,23 @@ test.describe('when the API cannot be reached', () => {
         await expect(statusLineOf(page)).toContainText('Device loaded.');
     });
 
+    test('shows the failure and Try again once an answer that never comes passes its deadline, before the reload line', async ({
+        page,
+    }) => {
+        // kvmd takes the connection and never answers.
+        await page.route('**/api/info', () => new Promise<void>(() => {}));
+        const started = Date.now();
+        await page.goto('./');
+        const alert = alertOf(page);
+        await expect(alert).toContainText('The PiKVM could not be reached', { timeout: 9500 });
+        await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+        expect(Date.now() - started).toBeLessThan(10_000);
+        await expect(
+            page.getByText('Faceplate is taking longer than it should to load.', { exact: false })
+        ).toHaveCount(0);
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
+    });
+
     test('passes axe in the failure, in both themes', async ({ page }) => {
         await page.route('**/api/info', (route) => route.abort());
         for (const colorScheme of ['light', 'dark'] as const) {

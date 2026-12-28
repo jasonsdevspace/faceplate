@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket as NodeSocket } from 'ws';
 
 import { createStandInServer } from '../../../scripts/stand-in-server.mjs';
@@ -10,6 +10,7 @@ import type { Profile } from '../../stand-in/stand-in.ts';
 import {
     createKvmdClient,
     type DeviceInfo,
+    INFO_DEADLINE,
     type KvmdClient,
     type KvmdSocket,
     type KvmdTransport,
@@ -215,6 +216,48 @@ describe('an answer the page cannot show', () => {
             fetch: () => Promise.reject(new TypeError('Failed to fetch')),
         });
         await expect(client.info()).rejects.toBeInstanceOf(Unreachable);
+    });
+});
+
+describe('an answer that never comes', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    /** A fetch that never settles of its own, and fails only when its request's signal aborts. */
+    const silent = (): KvmdTransport => ({
+        ...answering(''),
+        fetch: (request) =>
+            new Promise<Response>((_resolve, reject) => {
+                request.signal.addEventListener('abort', () => {
+                    // A browser's fetch fails with the signal's own reason.
+                    const reason: unknown = request.signal.reason;
+                    reject(reason instanceof Error ? reason : new Error(String(reason)));
+                });
+            }),
+    });
+
+    it('is the failure once the deadline passes', async () => {
+        vi.useFakeTimers();
+        const answer = createKvmdClient(silent()).info();
+        const settled = vi.fn();
+        answer.then(settled, settled);
+        await vi.advanceTimersByTimeAsync(INFO_DEADLINE - 1);
+        expect(settled).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        await expect(answer).rejects.toBeInstanceOf(Unreachable);
+    });
+
+    it('comes before the first HTML says to reload the page', () => {
+        expect(INFO_DEADLINE).toBeLessThan(10_000);
+    });
+
+    it("is not the failure when the page's own signal aborts it", async () => {
+        const controller = new AbortController();
+        const answer = createKvmdClient(silent()).info(controller.signal);
+        controller.abort();
+        await expect(answer).rejects.not.toBeInstanceOf(Unreachable);
+        await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
     });
 });
 
