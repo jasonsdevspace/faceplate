@@ -42,6 +42,12 @@ The decisions that had a real alternative, with the options rejected and what ea
    supported](docs/decisions/0005-only-the-current-pikvm-os-is-supported.md)
 6. [The pieces design-kit lacks are built in Faceplate
    first](docs/decisions/0006-the-pieces-design-kit-lacks-are-built-in-faceplate-first.md)
+7. [The stand-in reaches the page through the transport it is
+   handed](docs/decisions/0007-the-stand-in-reaches-the-page-through-its-transport.md)
+8. [The page carries its own Content Security
+   Policy](docs/decisions/0008-the-page-carries-its-own-content-security-policy.md)
+9. [The first HTML is rendered from the page at build
+   time](docs/decisions/0009-the-first-html-is-rendered-from-the-page.md)
 
 Each piece Faceplate builds because design-kit has none that fits has an entry in [the
 ledger](docs/design-kit-gaps.md).
@@ -67,11 +73,26 @@ each commit message to the house style, and one that runs the real-values check 
 changes the stand-in. It runs by name, since the `.npmrc` turns npm's install scripts
 off and npm skips `prepare` with them.
 
-`npm run verify` runs what CI runs on every pull request: the type check of the scripts and the
-stand-in, the lint rules, the formatting, a prose check, a check that everything names the Node
-version in `.nvmrc`, a check that npm runs no install scripts or fetches a package from git or an
-address, and the tests, which hold the workflows to the rules every workflow follows and the
-stand-in to kvmd's answers.
+`npm run verify` runs what CI's "Lint, test and build" job runs: the type check of the scripts, the
+stand-in, the page, the demo, the browser tests and the Lighthouse audit, the lint rules, the
+formatting, a prose check, a check that everything names the Node version in `.nvmrc`, a check that
+npm runs no install scripts or fetches a package from git or an address, the tests, which hold the
+workflows to the rules every workflow follows, the stand-in to kvmd's answers and the built extra to
+its layout and budgets, and then the build. CI's other jobs run `npm run e2e` and
+`npm run lighthouse`.
+
+### The page
+
+`npm run dev` serves the page at `http://localhost:5173/extras/faceplate/`, its path on a device,
+with the stand-in mounted on the same origin and the page behind its login, as kvmd's nginx puts it.
+A visit with no session goes to the stand-in's `/login`, which logs in and returns to the page.
+`npm run build` writes the extra to `dist/extra`, laid out as it installs on a device, and
+`npm run build:demo` writes the demo to `dist/demo`, the same page with the stand-in inside it.
+`npm run preview` serves the built extra the way `npm run dev` serves the page.
+
+`npm run e2e` builds both and drives them in Chromium, on a desktop and a phone profile, with two
+workers outside CI. `npm run lighthouse` builds both and audits each, the extra served as a device
+serves it, over HTTPS, whole and uncached, and the demo compressed.
 
 ### The stand-in
 
@@ -89,9 +110,13 @@ each pushed commit changes, as that commit holds it.
 
 ## Project layout
 
+- `src/app/` holds the page and its API client, and `src/demo/` the demo's entry, which runs the
+  stand-in inside the page.
 - `src/stand-in/` holds the stand-in for the kvmd API, its recorded profiles and its tests.
-- `scripts/` holds the stand-in's Node server, the real-values check, the workflow and lint tests,
+- `scripts/` holds the stand-in's Node server and its Vite plugin, the servers and the Lighthouse
+  audit the checks run, the byte budgets, the real-values check, the build, workflow and lint tests,
   and the module the tests read the repository with.
+- `e2e/` holds the browser tests.
 - `.github/` holds the workflows, Dependabot's settings, the security policy, the contributing
   guide, and the templates for issues and pull requests.
 - `docs/decisions/` holds the decision records.

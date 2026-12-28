@@ -12,6 +12,8 @@ const nodeModuleNames = builtinModules
     .join('|');
 const nodeModulePattern = `^(?:node:.*|${nodeModuleNames})$`;
 const nodeRefused = 'The stand-in runs in a browser too, so it uses nothing of Node.';
+const pageRefused =
+    'The page reads the device only through its transport, so it never imports the stand-in or the demo.';
 
 /*
  * The house's presets from @jasonsdevspace/config, which every project repository takes, and after
@@ -22,7 +24,7 @@ export default defineConfig(
     ...typed({
         tsconfigRootDir: import.meta.dirname,
         // The files at the root, which no tsconfig.json includes.
-        allowDefaultProject: ['vitest.config.ts'],
+        allowDefaultProject: ['vitest.config.ts', 'vite.config.ts'],
     }),
     ...tests(),
     {
@@ -86,6 +88,33 @@ export default defineConfig(
                     name,
                     message: nodeRefused,
                 })),
+            ],
+        },
+    },
+    {
+        // The page ships to every device, so its code reaches the API only through the transport
+        // it is handed. The stand-in and the demo's entry reach the page through the demo alone,
+        // and the client's tests may read them.
+        files: ['src/app/**/*.{ts,tsx}'],
+        ignores: ['src/app/tests/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: '(^|/)(stand-in|demo)(/|$)',
+                            message: pageRefused,
+                        },
+                    ],
+                },
+            ],
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: 'ImportExpression[source.value=/(^|\\/)(stand-in|demo)(\\/|$)/]',
+                    message: pageRefused,
+                },
             ],
         },
     }

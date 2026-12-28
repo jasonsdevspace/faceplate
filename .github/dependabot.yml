@@ -5,10 +5,11 @@
 # The workflow actions are pinned to commit hashes, which never move on their own, so without this
 # they would quietly fall behind. TypeScript, its lint plugin and the shared config move in a group
 # of their own, and each of the house's checks in one of its own. Security fixes arrive separately,
-# as soon as an advisory is published. Each update carries the dependencies label alone, so pull
-# requests sort by the kind of work rather than by the package manager. A new version is offered on
-# the first monthly run at least two weeks after its release, so a release pulled for being
-# compromised is usually gone before it is proposed. Security updates do not wait.
+# as soon as an advisory is published, except for a package that an ignore rule below names without
+# a version or an update type. Each update carries the dependencies label alone, so pull requests
+# sort by the kind of work rather than by the package manager. A new version is offered on the first
+# monthly run at least two weeks after its release, so a release pulled for being compromised is
+# usually gone before it is proposed.
 version: 2
 updates:
     - package-ecosystem: npm
@@ -54,6 +55,11 @@ updates:
           # The Node types follow the Node major in .nvmrc.
           - dependency-name: '@types/node'
             update-types: ['version-update:semver-major']
+          # design-kit, my design system, moves by hand in a pull request of its own, once its
+          # release's Upgrading notes are read and the page is checked, since a release can change
+          # what the page draws. The rule names only the package, so it holds back security updates
+          # as well as version updates, and a security fix moves by hand too.
+          - dependency-name: '@jasonsdevspace/design-kit'
 
     - package-ecosystem: github-actions
       directory: /

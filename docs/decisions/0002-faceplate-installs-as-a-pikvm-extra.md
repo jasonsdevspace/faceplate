@@ -48,3 +48,17 @@ a route kvmd's own does not give.
 ## How it is tested
 
 - Review of each pull request.
+
+## Amendments
+
+- December 28, 2026, with the app skeleton: the layout is now built and tested. `npm run build`
+  empties `dist/extra`, then writes the page's files under `usr/share/kvmd/web/extras/faceplate/`
+  and its `manifest.yaml` under `usr/share/kvmd/extras/faceplate/`, with every address relative.
+  The manifest sets `enabled: true` and a `place`, since kvmd rewrites those only for an extra with
+  a daemon, and no `nginx.ctx-server.conf` ships, since the page needs no route of its own. These
+  now hold it:
+    - `scripts/build-output.test.ts`, which builds into a fresh folder of its own and fails on a file
+      outside the two folders, a link, an nginx file, an address that starts with `/`, a manifest
+      whose tile would not show or would open nothing, or a stale file a build left behind.
+    - `e2e/page.spec.ts`, which serves the built extra under `/extras/faceplate/` behind the
+      stand-in's login and drives it in a browser.

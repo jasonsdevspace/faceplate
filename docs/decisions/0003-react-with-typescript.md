@@ -38,3 +38,20 @@ outside React's state, handled by the elements they arrive on.
 
 - `npm run type-check` holds the repository's TypeScript to the shared strict config.
 - `npm run lint` refuses type assertions and non-null assertions in TypeScript.
+
+## Amendments
+
+- December 28, 2026, with the app skeleton: React's runtime ships in the extra's one script, which
+  is 242,827 bytes raw and 76,137 bytes gzipped. Built again with React, React DOM and their
+  scheduler in a chunk of their own, and design-kit's script in another, and each measured at
+  gzip's level 6, React's chunk is 218,401 bytes raw and 67,469 bytes gzipped, design-kit's 19,407
+  raw and 7,380 gzipped, and the page's own 5,101 raw and 2,153 gzipped. kvmd's nginx sends the
+  page uncompressed and uncached, so a device sends those raw bytes on every visit.
+    - The budgets in `scripts/budgets.mjs` hold the entry, every script and style the built HTML
+      loads, its module preloads included. A later phase's screen, such as the console, loads as a
+      chunk of its own with its own limit in the same module, so the entry never grows to carry it.
+      Until a phase adds such a chunk, the build keeps to one script.
+    - `scripts/build-output.test.ts` holds the extra's entry to its budgets, raw and gzipped, and
+      the demo's gzipped, and fails on a built script or style the entry does not load.
+    - The Lighthouse audits in CI, `scripts/lighthouse/lighthouse.mjs`, hold the loaded page to
+      ninety for performance, with the same budgets, as a device serves it.

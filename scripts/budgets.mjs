@@ -1,0 +1,35 @@
+/**
+ * The byte and load budgets, read by the build-output test and the Lighthouse audit, each with the
+ * size it measured when it was set.
+ *
+ * kvmd's nginx turns on no compression and sends every file with `Cache-Control: no-store`, so a
+ * device sends the extra whole on every visit, and the extra is held raw as well as at gzip's
+ * level 6. The demo is served compressed by a static host, so it is held as it travels. A budget
+ * is raised only by the owner's call, with the new size it measured beside it.
+ */
+
+/** @typedef {{ readonly limit: number, readonly measured: number }} Budget */
+
+export const BUDGETS = {
+    extra: {
+        script: {
+            raw: { limit: 260_000, measured: 241_739 },
+            gzip: { limit: 85_000, measured: 75_778 },
+        },
+        style: {
+            raw: { limit: 160_000, measured: 143_125 },
+            gzip: { limit: 22_000, measured: 19_425 },
+        },
+    },
+    demo: {
+        script: { gzip: { limit: 90_000, measured: 79_983 } },
+        style: { gzip: { limit: 22_000, measured: 19_425 } },
+    },
+    /** The largest paint a visit counts as good, in milliseconds, for both. */
+    largestPaint: 2500,
+    /** The layout shift past which a visit no longer counts as good, for both. */
+    layoutShift: 0.1,
+    /** The lowest Lighthouse scores either may have. */
+    performance: 0.9,
+    accessibility: 1,
+};

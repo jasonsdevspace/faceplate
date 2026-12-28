@@ -8,5 +8,11 @@
         "resolveJsonModule": true,
         "types": ["node"]
     },
-    "include": ["*.mjs", "*.test.ts", "../vitest.config.ts", "../eslint.config.js"]
+    "include": [
+        "*.mjs",
+        "*.test.ts",
+        "../vitest.config.ts",
+        "../vite.config.ts",
+        "../eslint.config.js"
+    ]
 }

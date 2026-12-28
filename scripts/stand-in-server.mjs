@@ -43,7 +43,7 @@ const API = '/api/';
 /**
  * A web `Request` with the method, address, headers and body of a Node request.
  *
- * @param {IncomingMessage & { originalUrl?: string }} incoming
+ * @param {IncomingMessage & { originalUrl?: string | undefined }} incoming
  * @param {Buffer | null} body
  */
 const requestOf = (incoming, body) => {
@@ -66,7 +66,7 @@ const bodyOf = async (incoming) => {
     return Buffer.concat(chunks);
 };
 
-/** @param {IncomingMessage & { originalUrl?: string }} incoming */
+/** @param {IncomingMessage & { originalUrl?: string | undefined }} incoming */
 const isApi = (incoming) => (incoming.originalUrl ?? incoming.url ?? '').startsWith(API);
 
 /**
@@ -81,7 +81,7 @@ export const standInHandlers = (profile) => {
     const sockets = new WebSocketServer({ noServer: true });
 
     /**
-     * @param {IncomingMessage & { originalUrl?: string }} incoming
+     * @param {IncomingMessage & { originalUrl?: string | undefined }} incoming
      * @param {ServerResponse} outgoing
      */
     const serve = async (incoming, outgoing) => {
@@ -99,7 +99,7 @@ export const standInHandlers = (profile) => {
      * a method it forbids or a host that is no address, answers 400 rather than ending the
      * process, or goes to `next` as an error when the handler is mounted.
      *
-     * @param {IncomingMessage & { originalUrl?: string }} incoming
+     * @param {IncomingMessage & { originalUrl?: string | undefined }} incoming
      * @param {ServerResponse} outgoing
      * @param {(error?: unknown) => void} [next]
      */
