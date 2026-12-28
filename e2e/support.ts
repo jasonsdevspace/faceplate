@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test as base } from '@playwright/test';
+import { expect, type Page, test as base, type WebSocketRoute } from '@playwright/test';
 
+import { LOST_TITLE } from '../src/app/live.ts';
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
 
@@ -20,16 +21,77 @@ export const NOTICE = {
 export const switchReady = (page: Page) =>
     expect(page.getByRole('radio', { name: NOTICE.v2 })).toBeEnabled();
 
+/** kvmd's event socket, whatever its query. */
+export const SOCKET = /\/api\/ws(\?|$)/;
+
 /**
- * Answers `/api/info` with the body given, and holds the event socket open with nothing on it, so
- * no event the stand-in replays shows another profile's host name over the answer.
+ * Answers `/api/info` with the body given, and holds the event socket open with nothing on it but
+ * a `pong` for each `ping`, so no event the stand-in replays shows another profile's host name over
+ * the answer, and the socket stays live however long a test runs. It hands back how many pongs it
+ * has sent.
  */
 export const answerInfo = async (page: Page, body: string) => {
-    await page.routeWebSocket('**/api/ws', () => {});
+    const answered = { pongs: 0 };
+    await page.routeWebSocket(SOCKET, (socket) => {
+        socket.onMessage((message) => {
+            if (typeof message === 'string' && message.includes('"ping"')) {
+                answered.pongs += 1;
+                socket.send(JSON.stringify({ event_type: 'pong', event: {} }));
+            }
+        });
+    });
     await page.route('**/api/info', (route) =>
         route.fulfill({ contentType: 'application/json', body })
     );
+    return answered;
 };
+
+/**
+ * Passes the event socket through to the stand-in, counting each socket's pongs. While `down`
+ * says so, each socket closes as soon as it is made, as when the link is down.
+ */
+export const relaySocket = async (page: Page, down: () => boolean = () => false) => {
+    const sockets: { route: WebSocketRoute; pongs: number }[] = [];
+    await page.routeWebSocket(SOCKET, (route) => {
+        if (down()) {
+            void route.close();
+            return;
+        }
+        const server = route.connectToServer();
+        const relayed = { route, pongs: 0 };
+        sockets.push(relayed);
+        route.onMessage((message) => server.send(message));
+        server.onMessage((message) => {
+            if (typeof message === 'string' && message.includes('"pong"')) relayed.pongs += 1;
+            route.send(message);
+        });
+    });
+    return sockets;
+};
+
+/**
+ * Records each line the status line is given, in `window.said`, from before the page's script
+ * runs, so a test reads every line said once and in order.
+ */
+export const recordSaid = (page: Page) =>
+    page.addInitScript(() => {
+        const said: string[] = [];
+        Object.assign(window, { said });
+        new MutationObserver((records) => {
+            for (const record of records)
+                for (const node of record.addedNodes) {
+                    const parent = node.parentElement;
+                    const text = node.textContent?.trim() ?? '';
+                    if (parent?.closest('[role="log"]') && text !== '') said.push(text);
+                }
+        }).observe(document, { childList: true, subtree: true });
+    });
+
+/** The lines `recordSaid` has recorded. */
+export const saidOf = (page: Page) => page.evaluate((): unknown => Reflect.get(window, 'said'));
+
+/** The warning that the values may be out of date. */
+export const warningOf = (page: Page) => page.locator('.dk-callout', { hasText: LOST_TITLE });
 
 /** What each profile's page shows. */
 export const SHOWN = {

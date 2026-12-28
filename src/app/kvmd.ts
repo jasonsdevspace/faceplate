@@ -6,12 +6,21 @@
  * same client. It knows nothing of who answers.
  */
 
+/** What a socket hands its listeners, as a browser's `WebSocket` and Node's `ws` both do. */
+export interface KvmdSocketEvents {
+    readonly open: Record<never, never>;
+    readonly message: { readonly data: unknown };
+    readonly close: Record<never, never>;
+    readonly error: Record<never, never>;
+}
+
 /** The part of a socket the client uses, which a browser's `WebSocket` has, and Node's. */
 export interface KvmdSocket {
-    addEventListener(
-        type: 'message',
-        listener: (message: { readonly data: unknown }) => void
+    addEventListener<K extends keyof KvmdSocketEvents>(
+        type: K,
+        listener: (event: KvmdSocketEvents[K]) => void
     ): void;
+    send(data: string): void;
     close(): void;
 }
 
@@ -43,7 +52,7 @@ export class SessionEnded extends Error {
 export class Unreachable extends Error {}
 
 /** An object's own field, read without a cast. */
-const field = (value: unknown, ...path: string[]): unknown =>
+export const field = (value: unknown, ...path: string[]): unknown =>
     path.reduce<unknown>(
         (at, key) =>
             typeof at === 'object' && at !== null
@@ -59,59 +68,40 @@ const text = (value: unknown): string | undefined =>
  * The host name, `node.host`, which kvmd's own pages show. `meta.server.host` can differ from it,
  * and is never read in its place, so the name shown never swaps between the two as events arrive.
  */
-const hostOf = (info: unknown): string | undefined => text(field(info, 'node', 'host'));
+export const hostOf = (info: unknown): string | undefined => text(field(info, 'node', 'host'));
 
-const versionOf = (info: unknown): string | undefined =>
+export const versionOf = (info: unknown): string | undefined =>
     text(field(info, 'system', 'kvmd', 'version'));
 
 /**
- * How long `/api/info` may take before the page calls the API unreachable, in milliseconds. It
+ * How long `/api/info`, or `/api/auth/check` before a socket opens again, may take before the page
+ * calls the API unreachable, in milliseconds. It
  * comes before the first HTML's reload line at 10 seconds, so a device that takes the connection and
  * never answers shows the failure and Try again, rather than a line that blames the page's script.
  */
 export const INFO_DEADLINE = 8000;
 
+/** The fields of kvmd's info, each as kvmd sent it. */
+export type InfoFields = Readonly<Record<string, unknown>>;
+
+/**
+ * `hw` is the field kvmd's legacy `/api/info` answer moves the health and platform into, which the
+ * event socket never sends, so the store would keep it forever.
+ */
+const LEGACY_INFO = 'hw';
+
+const isFields = (value: unknown): value is InfoFields =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
 export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => {
     const api = (path: string) => new URL(`api/${path}`, base);
 
     /**
-     * Reads `/api/info` under the signal given, with `failure` naming what an error on the way
-     * throws.
+     * Reads one path of the API under `signal` and `INFO_DEADLINE`, and hands back the `result` of
+     * its JSON. It throws `SessionEnded` when kvmd refuses the session, and `Unreachable` for
+     * anything else, unless the signal given aborts, which it throws as it is.
      */
-    const read = async (
-        bounded: AbortSignal,
-        failure: (message: string, error: unknown) => unknown
-    ): Promise<DeviceInfo> => {
-        let response: Response;
-        try {
-            response = await fetch(new Request(api('info'), { signal: bounded }));
-        } catch (error) {
-            throw failure('The kvmd API could not be reached.', error);
-        }
-        if (response.status === 401 || response.status === 403)
-            throw new SessionEnded(response.status);
-        if (!response.ok) throw new Unreachable(`The kvmd API answered ${response.status}.`);
-        let body: unknown;
-        try {
-            body = await response.json();
-        } catch (error) {
-            throw failure('The kvmd API answered with no JSON.', error);
-        }
-        const result = field(body, 'result');
-        const host = hostOf(result);
-        const kvmd = versionOf(result);
-        if (host === undefined || kvmd === undefined)
-            throw new Unreachable('The kvmd API answered with no host name or kvmd version.');
-        return { host, kvmd };
-    };
-
-    /**
-     * The device's host name and kvmd version from `/api/info`. It throws `SessionEnded` when kvmd
-     * refuses the session, and `Unreachable` for anything else that keeps the page from them, an
-     * answer that has not come by `INFO_DEADLINE` included. Once the signal given aborts, it throws
-     * that abort instead, since the page itself stopped the load.
-     */
-    const info = async (signal?: AbortSignal): Promise<DeviceInfo> => {
+    const read = async (path: string, signal?: AbortSignal): Promise<unknown> => {
         // A timer of the page's own rather than `AbortSignal.timeout`, so a test's fake clock
         // can run the deadline down.
         const timer = new AbortController();
@@ -120,56 +110,71 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
             timer.abort(new DOMException('The kvmd API did not answer in time.', 'TimeoutError'));
         }, INFO_DEADLINE);
         const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline;
+        const failure = (message: string, error: unknown): unknown => {
+            if (signal?.aborted) {
+                const reason: unknown = signal.reason;
+                return reason;
+            }
+            return new Unreachable(
+                deadline.aborted ? 'The kvmd API did not answer in time.' : message,
+                { cause: error }
+            );
+        };
         try {
-            return await read(bounded, (message, error) => {
-                if (signal?.aborted) {
-                    const reason: unknown = signal.reason;
-                    return reason;
-                }
-                return new Unreachable(
-                    deadline.aborted ? 'The kvmd API did not answer in time.' : message,
-                    { cause: error }
-                );
-            });
+            let response: Response;
+            try {
+                response = await fetch(new Request(api(path), { signal: bounded }));
+            } catch (error) {
+                throw failure('The kvmd API could not be reached.', error);
+            }
+            if (response.status === 401 || response.status === 403)
+                throw new SessionEnded(response.status);
+            if (!response.ok) throw new Unreachable(`The kvmd API answered ${response.status}.`);
+            try {
+                return field(await response.json(), 'result');
+            } catch (error) {
+                throw failure('The kvmd API answered with no JSON.', error);
+            }
         } finally {
             clearTimeout(timeout);
         }
     };
 
     /**
-     * Hands each part of the device's info that kvmd's event socket sends to `onInfo`, until the
-     * signal aborts. An event that carries neither the host name nor the version hands nothing.
+     * The fields of the device's info from `/api/info`, without the legacy `hw`, once they hold the
+     * host name and the kvmd version. It throws as `read` does, and `Unreachable` for an answer
+     * without either.
      */
-    const watchInfo = (onInfo: (info: Partial<DeviceInfo>) => void, signal: AbortSignal) => {
-        if (signal.aborted) return;
+    const info = async (signal?: AbortSignal): Promise<InfoFields> => {
+        const result = await read('info', signal);
+        if (!isFields(result) || hostOf(result) === undefined || versionOf(result) === undefined)
+            throw new Unreachable('The kvmd API answered with no host name or kvmd version.');
+        return Object.fromEntries(Object.entries(result).filter(([name]) => name !== LEGACY_INFO));
+    };
+
+    /**
+     * Whether kvmd still takes the session, from `/api/auth/check`, which a socket refused at its
+     * upgrade cannot say, since a browser shows that refusal only as a close.
+     */
+    const check = async (signal?: AbortSignal): Promise<void> => {
+        await read('auth/check', signal);
+    };
+
+    /**
+     * Opens kvmd's event socket with `stream=0`, so the page counts as no viewer of the video and
+     * kvmd captures nothing for it.
+     */
+    const openEvents = (): KvmdSocket => {
         const url = api('ws');
         url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-        const socket = openSocket(url);
-        socket.addEventListener('message', (message) => {
-            if (signal.aborted || typeof message.data !== 'string') return;
-            let parsed: unknown;
-            try {
-                parsed = JSON.parse(message.data);
-            } catch {
-                return;
-            }
-            if (field(parsed, 'event_type') !== 'info') return;
-            const event = field(parsed, 'event');
-            const host = hostOf(event);
-            const kvmd = versionOf(event);
-            if (host !== undefined || kvmd !== undefined)
-                onInfo({
-                    ...(host === undefined ? {} : { host }),
-                    ...(kvmd === undefined ? {} : { kvmd }),
-                });
-        });
-        signal.addEventListener('abort', () => socket.close(), { once: true });
+        url.searchParams.set('stream', '0');
+        return openSocket(url);
     };
 
     /** PiKVM's login page, at the root, as kvmd's start page opens it. */
     const login = new URL('login', base);
 
-    return { info, watchInfo, login };
+    return { info, check, openEvents, login };
 };
 
 export type KvmdClient = ReturnType<typeof createKvmdClient>;

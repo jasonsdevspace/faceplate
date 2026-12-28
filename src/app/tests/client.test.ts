@@ -10,12 +10,12 @@ import type { Profile } from '../../stand-in/stand-in.ts';
 import {
     createKvmdClient,
     type DeviceInfo,
+    hostOf,
     INFO_DEADLINE,
-    type KvmdClient,
-    type KvmdSocket,
     type KvmdTransport,
     SessionEnded,
     Unreachable,
+    versionOf,
 } from '../kvmd.ts';
 
 /*
@@ -29,48 +29,6 @@ const PROFILES: [string, Profile, DeviceInfo][] = [
     ['v4plus', v4plus, { host: 'pikvm-v4plus', kvmd: '4.248' }],
 ];
 
-/** The info parts the socket hands over, gathered until `count` have come or a second passes. */
-const infoParts = (client: KvmdClient, count: number) =>
-    new Promise<Partial<DeviceInfo>[]>((resolve) => {
-        const parts: Partial<DeviceInfo>[] = [];
-        const controller = new AbortController();
-        const done = () => {
-            controller.abort();
-            resolve(parts);
-        };
-        const timer = setTimeout(done, 1000);
-        client.watchInfo((part) => {
-            parts.push(part);
-            if (parts.length === count) {
-                clearTimeout(timer);
-                done();
-            }
-        }, controller.signal);
-    });
-
-/** A field of an object, read without a cast. */
-const at = (value: unknown, ...path: string[]): unknown =>
-    path.reduce<unknown>(
-        (here, key) =>
-            typeof here === 'object' && here !== null
-                ? Object.getOwnPropertyDescriptor(here, key)?.value
-                : undefined,
-        value
-    );
-
-/** The info parts a profile's socket carries, in the order it recorded them. */
-const partsOf = (profile: Profile): Partial<DeviceInfo>[] =>
-    profile.events.flatMap(({ event_type, event }) => {
-        if (event_type !== 'info') return [];
-        const host = at(event, 'node', 'host');
-        const kvmd = at(event, 'system', 'kvmd', 'version');
-        const part = {
-            ...(typeof host === 'string' ? { host } : {}),
-            ...(typeof kvmd === 'string' ? { kvmd } : {}),
-        };
-        return Object.keys(part).length > 0 ? [part] : [];
-    });
-
 /** A transport whose `fetch` answers with the body and status given. */
 const answering = (body: unknown, status = 200): KvmdTransport => ({
     fetch: () =>
@@ -83,30 +41,17 @@ const answering = (body: unknown, status = 200): KvmdTransport => ({
     base: new URL('http://pikvm.test/'),
 });
 
-/** A socket that hands over the frames given, a task after it opens. */
-const replaying = (frames: readonly string[]): KvmdSocket => {
-    const listeners: ((message: { readonly data: unknown }) => void)[] = [];
-    setTimeout(() => {
-        for (const data of frames) for (const listener of listeners) listener({ data });
-    });
-    return {
-        addEventListener: (_type, listener) => listeners.push(listener),
-        close: () => {},
-    };
-};
+const shownOf = (info: unknown): Record<keyof DeviceInfo, string | undefined> => ({
+    host: hostOf(info),
+    kvmd: versionOf(info),
+});
 
 describe.each(PROFILES)('the %s profile', (_name, profile, shown) => {
     describe('through the demo transport, the core inside the page', () => {
         const client = createKvmdClient(inPageTransport(profile));
 
         it('reads the host name and the kvmd version', async () => {
-            expect(await client.info()).toEqual(shown);
-        });
-
-        it('hands over each info event that carries either of them', async () => {
-            const expected = partsOf(profile);
-            expect(expected.length).toBeGreaterThan(0);
-            expect(await infoParts(client, expected.length)).toEqual(expected);
+            expect(shownOf(await client.info())).toEqual(shown);
         });
     });
 
@@ -141,12 +86,7 @@ describe.each(PROFILES)('the %s profile', (_name, profile, shown) => {
         });
 
         it('reads the host name and the kvmd version', async () => {
-            expect(await createKvmdClient(carried()).info()).toEqual(shown);
-        });
-
-        it('hands over each info event the socket sends', async () => {
-            const expected = partsOf(profile);
-            expect(await infoParts(createKvmdClient(carried()), expected.length)).toEqual(expected);
+            expect(shownOf(await createKvmdClient(carried()).info())).toEqual(shown);
         });
 
         it('finds the session ended with no cookie', async () => {
@@ -167,23 +107,15 @@ describe('the host name', () => {
     };
 
     it("is node.host where meta's server host differs", async () => {
-        expect(await createKvmdClient(answering(info)).info()).toEqual({
+        expect(shownOf(await createKvmdClient(answering(info)).info())).toEqual({
             host: 'pikvm-node',
             kvmd: '4.248',
         });
     });
 
-    it('is kept when a later event carries meta alone', async () => {
-        const frames = [
-            { event_type: 'info', event: { meta: { server: { host: 'a-label' } } } },
-            { event_type: 'info', event: { node: { host: 'pikvm-node' } } },
-            { event_type: 'info', event: { meta: { server: { host: 'another-label' } } } },
-        ].map((frame) => JSON.stringify(frame));
-        const client = createKvmdClient({
-            ...answering(info),
-            openSocket: () => replaying(frames),
-        });
-        expect(await infoParts(client, 2)).toEqual([{ host: 'pikvm-node' }]);
+    it("leaves out the legacy answer's hw, which the socket never sends", async () => {
+        const legacy = { ok: true, result: { ...info.result, hw: { platform: {} } } };
+        expect(await createKvmdClient(answering(legacy)).info()).toEqual(info.result);
     });
 });
 

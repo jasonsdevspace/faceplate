@@ -54,6 +54,9 @@ the network. Of the code a browser loads, only the demo's, in `src/demo/`, impor
 
 - `src/app/tests/client.test.ts` reads both profiles through the demo's transport and through the
   stand-in's Node server with its cookie, with the same client the extra ships.
+- `src/app/tests/live.test.ts` reads both profiles' opening events, their pings and pongs, a dropped
+  link and an ended session through the same two transports, with the store and its upkeep the
+  extra ships.
 - `scripts/stand-in-plugin.test.ts` holds the dev and preview servers' login, cookie, API and
   socket on one origin, a return address that never leaves the page, and a raw path that resolves
   into `/api/`, which the stand-in answers and never the page.
