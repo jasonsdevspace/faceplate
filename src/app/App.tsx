@@ -8,7 +8,7 @@ import {
     useFocusAfterDraw,
     useStatus,
 } from '@jasonsdevspace/design-kit/react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import { type DeviceInfo, type KvmdClient, SessionEnded } from './kvmd.ts';
 
@@ -159,8 +159,11 @@ const Device = ({ client, openLogin }: Props) => {
     );
 };
 
-/** The page: design-kit's app frame, with the device's section and the theme switch in its body. */
-export const App = (props: Props) => {
+/**
+ * The page: design-kit's app frame, with the device's section and the theme switch in its body. A
+ * `notice` is drawn first in the body, as the demo draws its own.
+ */
+export const App = ({ notice, ...props }: Props & { readonly notice?: ReactNode }) => {
     const theme = useRef<HTMLDivElement>(null);
     useEffect(() => (theme.current ? attachThemeSwitch(theme.current) : undefined), []);
     return (
@@ -171,6 +174,7 @@ export const App = (props: Props) => {
                     <h1 className="dk-app-title">Faceplate</h1>
                 </header>
                 <main id="main-content" tabIndex={0} className="dk-app-body">
+                    {notice}
                     <Device {...props} />
                     <div ref={theme}>
                         <ThemeSwitch

@@ -1,22 +1,26 @@
 name: CI
 
-# The checks every pull request and every push to main runs, so main is checked again after each
-# merge, as well as before it.
+# Every pull request runs these checks. A push to main, or a deploy by hand, runs them through the
+# deploy workflow, which calls this one and deploys the demo once every job passes, so main's checks
+# run once and only the deploy holds what Pages asks.
 on:
     # Every pull request, not only those into main, so a pull request stacked on another's branch is
     # checked before it is merged down.
     pull_request:
-    push:
-        branches: [main]
+    # The deploy workflow's call, which hands over the one secret the real-values job reads.
+    workflow_call:
+        secrets:
+            STAND_IN_REAL_VALUES:
+                required: true
 
 permissions:
     contents: read
 
-# A newer push to a pull request supersedes the run in progress. Each push to main has a group of
-# its own, by its commit, since a group holds only one waiting run and a newer one would replace it,
-# so every merge is checked, and none is ever canceled.
+# A newer push to a pull request supersedes the run in progress. Every other run, each push to main
+# among them, has a group of its own, by its commit, since a group holds only one waiting run and a
+# newer one would replace it, so every merge is checked, and none is ever canceled.
 concurrency:
-    group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+    group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The install below skips its packages' install scripts, so no dependency runs code here by being

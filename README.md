@@ -10,6 +10,9 @@ the remote screen. It is designed to install on the device as a PiKVM extra besi
 and to talk only to the device's own API. The repository holds the decisions behind that design,
 the checks every change runs and a ledger of the pieces design-kit lacks.
 
+Try [the demo](https://jasonsdevspace.com/faceplate/), which runs in your browser on data recorded
+from two PiKVMs.
+
 Faceplate is not affiliated with or endorsed by the PiKVM project.
 
 ## Why I started it
@@ -79,7 +82,8 @@ formatting, a prose check, a check that everything names the Node version in `.n
 npm runs no install scripts or fetches a package from git or an address, the tests, which hold the
 workflows to the rules every workflow follows, the stand-in to kvmd's answers and the built extra to
 its layout and budgets, and then the build. CI's other jobs run `npm run e2e` and
-`npm run lighthouse`.
+`npm run lighthouse`. A push to main runs every one of CI's jobs through the deploy workflow, which
+publishes the demo to GitHub Pages once they all pass.
 
 ### The page
 
@@ -87,7 +91,8 @@ its layout and budgets, and then the build. CI's other jobs run `npm run e2e` an
 with the stand-in mounted on the same origin and the page behind its login, as kvmd's nginx puts it.
 A visit with no session goes to the stand-in's `/login`, which logs in and returns to the page.
 `npm run build` writes the extra to `dist/extra`, laid out as it installs on a device, and
-`npm run build:demo` writes the demo to `dist/demo`, the same page with the stand-in inside it.
+`npm run build:demo` writes the demo to `dist/demo`, the same page with the stand-in inside it, a
+notice that it shows recorded data and a switch between the two recorded devices.
 `npm run preview` serves the built extra the way `npm run dev` serves the page.
 
 `npm run e2e` builds both and drives them in Chromium, on a desktop and a phone profile, with two
@@ -110,8 +115,8 @@ each pushed commit changes, as that commit holds it.
 
 ## Project layout
 
-- `src/app/` holds the page and its API client, and `src/demo/` the demo's entry, which runs the
-  stand-in inside the page.
+- `src/app/` holds the page and its API client, and `src/demo/` the demo's entry and its page,
+  which runs the stand-in inside the page.
 - `src/stand-in/` holds the stand-in for the kvmd API, its recorded profiles and its tests.
 - `scripts/` holds the stand-in's Node server and its Vite plugin, the servers and the Lighthouse
   audit the checks run, the byte budgets, the real-values check, the build, workflow and lint tests,

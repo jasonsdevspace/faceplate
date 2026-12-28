@@ -2,7 +2,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createBuildServer } from './serve.mjs';
+import { createBuildServer, WAYS } from './serve.mjs';
 
 /*
  * The server the browser tests and the Lighthouse audit run against. It answers whatever path it
@@ -33,9 +33,16 @@ describe.each(['pikvm', 'static'] as const)('the %s way', (way) => {
     );
 
     it('answers a malformed escape with a 404, and still answers after it', async () => {
-        const prefix = way === 'pikvm' ? '/extras/faceplate/' : '/demo/';
+        const prefix = way === 'pikvm' ? '/extras/faceplate/' : '/faceplate/';
         expect((await fetch(`${origin}${prefix}%E0%A4%A`)).status).toBe(404);
         expect((await fetch(`${origin}${prefix}%`)).status).toBe(404);
         expect((await fetch(`${origin}${prefix}missing.js`)).status).toBe(404);
+    });
+});
+
+describe('the paths', () => {
+    it('serve the extra at its device path, and the demo at the path GitHub Pages serves it under', () => {
+        expect(WAYS.pikvm.prefix).toBe('/extras/faceplate/');
+        expect(WAYS.static.prefix).toBe('/faceplate/');
     });
 });

@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * The page in a real browser, on a desktop and a phone profile. `npm run e2e` builds both first.
  * The extra's own files are served by Vite's preview with the stand-in mounted on the same origin,
- * behind its login, and the demo's build as a static host serves it, at a path of its own.
+ * behind its login, and the demo's build as GitHub Pages serves it, under `/faceplate/`.
  *
  * A test that passes only when run again fails the run in CI by name rather than hiding behind
  * the retry.
@@ -42,7 +42,7 @@ export default defineConfig({
         {
             command: 'node scripts/serve.mjs static 4174',
             cwd: '..',
-            url: 'http://localhost:4174/demo/',
+            url: 'http://localhost:4174/faceplate/',
             reuseExistingServer: false,
             timeout: 30_000,
         },

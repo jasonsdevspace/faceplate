@@ -1,0 +1,146 @@
+name: Deploy
+
+# Publishes the demo to GitHub Pages at jasonsdevspace.com/faceplate/ from each push to main, or by
+# hand from main, once every check CI runs has passed on that commit, so a merge that fails a check
+# is never deployed. CI is called from here rather than holding the deploy itself, so its checks
+# have read access alone, and only this workflow's deploy job holds what Pages asks.
+on:
+    push:
+        branches: [main]
+    # A deploy by hand, which still runs every check first.
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+# Each commit's run has a group of its own, since a group holds only one waiting run and a newer
+# one would replace it, checks and all, so every merge is checked. The deploy job alone takes its
+# turn in a group all runs share, below.
+concurrency:
+    group: deploy-${{ github.sha }}
+    cancel-in-progress: false
+
+jobs:
+    # Only main deploys, so a run started by hand from another branch runs nothing rather than
+    # every check with no deploy after them.
+    checks:
+        name: CI checks
+        if: github.ref == 'refs/heads/main'
+        uses: ./.github/workflows/ci.yml
+        permissions:
+            contents: read
+        secrets:
+            STAND_IN_REAL_VALUES: ${{ secrets.STAND_IN_REAL_VALUES }}
+
+    # The demo is built in a job with no more than read access, so nothing the build installs or
+    # runs can deploy.
+    site:
+        name: Build the demo
+        needs: checks
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up Node
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: 'npm'
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            # Every address in the build is relative, so the build the browser tests serve is the
+            # one Pages serves under /faceplate/.
+            - name: Build the demo
+              run: npm run build:demo
+
+            - name: Upload the demo
+              uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+              with:
+                  path: dist/demo
+
+    # Only the commit at the head of main is deployed, so a run of an older commit, started again
+    # after a newer one has deployed, never puts its build back. The check is a job of its own with
+    # no environment, so a commit left out never starts the deploy job, records no deployment and
+    # never takes the place of the head's deploy waiting its turn.
+    head:
+        name: Check the commit is the head of main
+        needs: site
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        permissions:
+            contents: read
+        outputs:
+            head: ${{ steps.head.outputs.head }}
+        steps:
+            - name: Check the commit is the head of main
+              id: head
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+                  if [ "$head" = "$GITHUB_SHA" ]; then
+                      echo "head=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "head=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::A newer commit, $head, is on main, so $GITHUB_SHA is left out."
+                  fi
+
+    # It checks the head again with the repository's token, then runs only GitHub's own Pages
+    # actions.
+    deploy:
+        name: Deploy the demo
+        needs: [site, head]
+        if: needs.head.outputs.head == 'true'
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            pages: write
+            id-token: write
+        # One deploy at a time across every run, and one that has started finishes, so a run that
+        # has handed its build to Pages is never canceled, which would leave the deployment pending.
+        concurrency:
+            group: pages
+            cancel-in-progress: false
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            # The same check again, read as the deploy runs, since "Re-run failed jobs" keeps the
+            # output the check job gave in its first attempt, and a merge can land after that job
+            # has run. It is the check job's block, which the workflow test holds.
+            - name: Check the commit is still the head of main
+              id: head
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+                  if [ "$head" = "$GITHUB_SHA" ]; then
+                      echo "head=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "head=false" >> "$GITHUB_OUTPUT"
+                      echo "::notice::A newer commit, $head, is on main, so $GITHUB_SHA is left out."
+                  fi
+
+            - name: Configure Pages
+              if: steps.head.outputs.head == 'true'
+              uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+            - name: Deploy to GitHub Pages
+              id: deployment
+              if: steps.head.outputs.head == 'true'
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+            - name: Summarize the deploy
+              if: steps.head.outputs.head == 'true'
+              env:
+                  PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+              run: |
+                  commit="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+                  printf '### Deployed\n\n%s, from [`%s`](%s).\n' "$PAGE_URL" "${GITHUB_SHA:0:7}" "$commit" >> "$GITHUB_STEP_SUMMARY"

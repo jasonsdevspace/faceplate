@@ -84,7 +84,7 @@ const FRAME_TRANSPORT: KvmdTransport = {
     base: new URL('https://frame.invalid/'),
 };
 
-/** Whether a module holds the page's tree, as `src/app/page.tsx` exports it. */
+/** Whether a module holds a page's tree, as the extra's and the demo's `page.tsx` export one. */
 const holdsTree = (
     loaded: unknown
 ): loaded is { readonly page: (transport: KvmdTransport) => ReactNode } =>
@@ -96,13 +96,15 @@ const holdsTree = (
 /**
  * The page's frame in its first HTML: the tree the entry hydrates, rendered in its loading state,
  * so a visitor sees the page before its script arrives and React keeps every node it finds. A build
- * loads the tree through a module runner of its own, and the dev server through its own, so the
- * demo and every server get the same frame. `renderToString` keeps the text separators hydration
+ * loads the tree through a module runner of its own, the demo's from `src/demo/page.tsx`, and the
+ * dev server through its own, so each build and every server get the frame of the tree they
+ * hydrate. `renderToString` keeps the text separators hydration
  * needs.
  */
-const frame = (): Plugin => {
+const frame = (demo: boolean): Plugin => {
+    const tree = demo ? 'src/demo/page.tsx' : 'src/app/page.tsx';
     const render = async (loaded: unknown) => {
-        if (!holdsTree(loaded)) throw new Error('src/app/page.tsx exports no page to render.');
+        if (!holdsTree(loaded)) throw new Error(`${tree} exports no page to render.`);
         const { renderToString } = await import('react-dom/server');
         return renderToString(loaded.page(FRAME_TRANSPORT));
     };
@@ -117,7 +119,7 @@ const frame = (): Plugin => {
                 const loaded: unknown = server
                     ? await server.ssrLoadModule('/page.tsx')
                     : (
-                          await runnerImport(join(ROOT, 'src/app/page.tsx'), {
+                          await runnerImport(join(ROOT, tree), {
                               configFile: false,
                               logLevel: 'silent',
                           })
@@ -183,7 +185,7 @@ export const configFor = ({
         plugins: [
             react(),
             themeScriptPlugin(),
-            frame(),
+            frame(demo),
             policy(demo),
             ...(demo ? [demoEntry()] : command === 'build' ? [extraLayout(out)] : []),
             standInPlugin(),
