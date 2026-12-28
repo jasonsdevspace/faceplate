@@ -250,3 +250,50 @@ describe('the CI workflow', () => {
         );
     });
 });
+
+describe('the real-values job', () => {
+    const ci = workflows.get('.github/workflows/ci.yml') ?? '';
+
+    /**
+     * The job, word for word. It installs nothing, so no package's code runs beside the secret, and
+     * anything added to it, such as a condition, a shell, a cache or a second variable, fails here.
+     */
+    const JOB = `        name: Real values
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up Node
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+                  package-manager-cache: false
+
+            - name: Real values check
+              run: node --test scripts/real-values.test.mjs
+              env:
+                  STAND_IN_REAL_VALUES: \${{ secrets.STAND_IN_REAL_VALUES }}
+`;
+
+    it('is the exact job that runs the check and nothing else', () => {
+        expect(Object.fromEntries(jobsIn(ci))['real-values']?.trimEnd()).toBe(JOB.trimEnd());
+    });
+
+    it('holds the only mention of a secret in any workflow', () => {
+        const mentions = [...workflows].flatMap(([path, text]) =>
+            jobsIn(uncommented(text)).flatMap(([id, body]) =>
+                (body.match(/\bsecrets\b/g) ?? []).map(() => `${path} ${id}`)
+            )
+        );
+        expect(mentions).toEqual(['.github/workflows/ci.yml real-values']);
+        const total = [...workflows].reduce(
+            (count, [, text]) => count + (uncommented(text).match(/\bsecrets\b/g)?.length ?? 0),
+            0
+        );
+        expect(total).toBe(1);
+    });
+});

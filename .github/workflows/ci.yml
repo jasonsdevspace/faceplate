@@ -63,3 +63,27 @@ jobs:
 
             - name: Unit tests
               run: npm run test:run
+
+    # The list of the test devices' real values reaches this job alone, and in it the one step that
+    # runs the check, which installs nothing first, so no package's code and nothing an earlier step
+    # left behind runs beside it. A pull request from a fork is given no secret, so it fails here.
+    real-values:
+        name: Real values
+        runs-on: ubuntu-26.04
+        timeout-minutes: 5
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up Node
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+                  package-manager-cache: false
+
+            - name: Real values check
+              run: node --test scripts/real-values.test.mjs
+              env:
+                  STAND_IN_REAL_VALUES: ${{ secrets.STAND_IN_REAL_VALUES }}

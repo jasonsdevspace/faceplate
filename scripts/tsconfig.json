@@ -4,6 +4,8 @@
         "allowJs": true,
         "checkJs": true,
         "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "resolveJsonModule": true,
         "types": ["node"]
     },
     "include": ["*.mjs", "*.test.ts", "../vitest.config.ts", "../eslint.config.js"]

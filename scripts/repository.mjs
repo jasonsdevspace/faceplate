@@ -21,10 +21,16 @@ import { fileURLToPath } from 'node:url';
  */
 export const repositoryFiles = (scriptUrl, wanted) => {
     const here = dirname(fileURLToPath(scriptUrl));
+    // A git hook sets variables such as GIT_DIR that point git at a repository by themselves, so
+    // they are left out and git finds the repository from the folder alone.
+    const env = Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))
+    );
     process.chdir(
         execFileSync('git', ['rev-parse', '--show-toplevel'], {
             cwd: here,
             encoding: 'utf8',
+            env,
         }).trim()
     );
     const listed = execFileSync(
@@ -32,6 +38,7 @@ export const repositoryFiles = (scriptUrl, wanted) => {
         ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
         {
             encoding: 'utf8',
+            env,
             maxBuffer: 64 * 1024 * 1024,
         }
     ).split('\0');
