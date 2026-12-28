@@ -231,6 +231,24 @@ describe.each([
     });
 });
 
+describe("the demo's notice", () => {
+    const HEADING = 'This demo shows recorded data';
+
+    it("is in the demo's first HTML, with its switch turned off until the script runs", async () => {
+        const html = await readFile(join(layout.demo, 'index.html'), 'utf8');
+        expect(html).toContain(`>${HEADING}</h2>`);
+        expect(html).toMatch(/<fieldset disabled=""[^>]*role="radiogroup"/);
+        expect([...html.matchAll(/<input\b[^>]*name="profile"[^>]*>/g)]).toHaveLength(2);
+    });
+
+    it('is nowhere in the extra', async () => {
+        const found = [...(await textsUnder(layout.web))]
+            .filter(([, text]) => text.includes(HEADING) || text.includes('name="profile"'))
+            .map(([path]) => path);
+        expect(found).toEqual([]);
+    });
+});
+
 describe('the stand-in', () => {
     it('is nowhere in the extra', async () => {
         expect(marksIn(await textsUnder(layout.web))).toEqual([]);
@@ -244,6 +262,7 @@ describe('the stand-in', () => {
                 'the password in quotes',
                 'the user header',
                 'the password header',
+                'the V2 host name',
                 'the V4 Plus host name',
             ])
         );

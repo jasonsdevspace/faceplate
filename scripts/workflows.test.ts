@@ -26,6 +26,7 @@ describe('the workflows', () => {
     it('are found', () => {
         expect([...workflows.keys()].sort()).toEqual([
             '.github/workflows/ci.yml',
+            '.github/workflows/deploy.yml',
             '.github/workflows/message.yml',
         ]);
     });
@@ -232,6 +233,8 @@ describe('the jobs and what they run', () => {
 
 describe('the CI workflow', () => {
     const ci = workflows.get('.github/workflows/ci.yml') ?? '';
+    const deploy = workflows.get('.github/workflows/deploy.yml') ?? '';
+    const deployJobs = Object.fromEntries(jobsIn(deploy));
 
     /** A workflow's triggers, by name, with its comments left out. */
     const triggersOf = (text: string) =>
@@ -239,14 +242,25 @@ describe('the CI workflow', () => {
             .match(/^ {4}[a-z_]+(?=:)/gm)
             ?.map((name) => name.trim());
 
-    it('runs on every pull request and on a push to main, so main is checked after each merge', () => {
-        expect(triggersOf(ci)).toEqual(['pull_request', 'push']);
-        expect(uncommented(ci)).toMatch(/^ {4}push:\n {8}branches: \[main\]\n/m);
+    it('runs on every pull request and when the deploy calls it, so main is checked after each merge', () => {
+        expect(triggersOf(ci)).toEqual(['pull_request', 'workflow_call']);
+        // Main's checks now run inside the deploy, so the deploy runs on every push to main and
+        // calls CI there before anything after it starts.
+        expect(triggersOf(deploy)).toEqual(['push', 'workflow_dispatch']);
+        expect(uncommented(deploy)).toMatch(/^ {4}push:\n {8}branches: \[main\]\n/m);
+        const checks = uncommented(deployJobs['checks'] ?? '');
+        expect(checks).toMatch(/^ {8}uses: \.\/\.github\/workflows\/ci\.yml$/m);
+        expect(checks.match(/^ {8}if: .*$/gm)).toEqual([
+            "        if: github.ref == 'refs/heads/main'",
+        ]);
+        expect(deployJobs['site']).toMatch(/^ {8}needs: checks$/m);
+        expect(deployJobs['head']).toMatch(/^ {8}needs: site$/m);
+        expect(deployJobs['deploy']).toMatch(/^ {8}needs: \[site, head\]$/m);
     });
 
-    it('cancels a superseded run on a pull request alone, and gives each push to main a run of its own', () => {
+    it('cancels a superseded run on a pull request alone, and gives every other run a group by its commit', () => {
         expect(ci).toMatch(
-            /^concurrency:\n {4}group: ci-\$\{\{ github\.event_name == 'push' && github\.sha \|\| github\.ref \}\}\n {4}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/m
+            /^concurrency:\n {4}group: ci-\$\{\{ github\.event_name == 'pull_request' && github\.ref \|\| github\.sha \}\}\n {4}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/m
         );
     });
 });
@@ -283,18 +297,51 @@ describe('the real-values job', () => {
         expect(Object.fromEntries(jobsIn(ci))['real-values']?.trimEnd()).toBe(JOB.trimEnd());
     });
 
-    it('holds the only mention of a secret in any workflow', () => {
+    /** CI's triggers, word for word, with the one secret its call requires. */
+    const TRIGGERS = `on:
+    # Every pull request, not only those into main, so a pull request stacked on another's branch is
+    # checked before it is merged down.
+    pull_request:
+    # The deploy workflow's call, which hands over the one secret the real-values job reads.
+    workflow_call:
+        secrets:
+            STAND_IN_REAL_VALUES:
+                required: true
+`;
+
+    /** The deploy's call of CI, word for word, which passes that secret by name and no other. */
+    const CALL = `        name: CI checks
+        if: github.ref == 'refs/heads/main'
+        uses: ./.github/workflows/ci.yml
+        permissions:
+            contents: read
+        secrets:
+            STAND_IN_REAL_VALUES: \${{ secrets.STAND_IN_REAL_VALUES }}
+`;
+
+    it("requires the secret of CI's call, and the deploy passes it alone", () => {
+        expect(/^on:\n(?: {4}.*\n|[ \t]*\n)*/m.exec(ci)?.[0].trimEnd()).toBe(TRIGGERS.trimEnd());
+        const deploy = workflows.get('.github/workflows/deploy.yml') ?? '';
+        expect(Object.fromEntries(jobsIn(deploy))['checks']?.trimEnd()).toBe(CALL.trimEnd());
+    });
+
+    it('holds the only mentions of a secret in any workflow', () => {
         const mentions = [...workflows].flatMap(([path, text]) =>
             jobsIn(uncommented(text)).flatMap(([id, body]) =>
                 (body.match(/\bsecrets\b/g) ?? []).map(() => `${path} ${id}`)
             )
         );
-        expect(mentions).toEqual(['.github/workflows/ci.yml real-values']);
+        expect(mentions.sort()).toEqual([
+            '.github/workflows/ci.yml real-values',
+            '.github/workflows/deploy.yml checks',
+            '.github/workflows/deploy.yml checks',
+        ]);
         const total = [...workflows].reduce(
             (count, [, text]) => count + (uncommented(text).match(/\bsecrets\b/g)?.length ?? 0),
             0
         );
-        expect(total).toBe(1);
+        // CI's declaration, the real-values job's, and the deploy's two in its call.
+        expect(total).toBe(4);
     });
 });
 
@@ -360,6 +407,96 @@ describe('Dependabot', () => {
         const ignore = /^ {6}ignore:\n((?: {10}.*\n|\s*\n)*)/m.exec(npm ?? '')?.[1] ?? '';
         expect(uncommented(ignore)).toMatch(
             /^ {10}- dependency-name: '@jasonsdevspace\/design-kit'\n(?! {12}update-types)/m
+        );
+    });
+});
+
+/** A head check's script, its lines trimmed, so the check job's and the deploy job's compare. */
+const headBlockOf = (step: string): string => {
+    const at = step.indexOf('run: |');
+    if (at < 0) throw new Error(`a head check with no run block: ${step.split('\n')[0] ?? ''}`);
+    return step
+        .slice(at + 'run: |'.length)
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '')
+        .join('\n');
+};
+
+describe('the deploy workflow', () => {
+    const deploy = workflows.get('.github/workflows/deploy.yml') ?? '';
+    const job = (id: string) => Object.fromEntries(jobsIn(deploy))[id] ?? '';
+
+    /** The jobs of a workflow that are granted what a deploy needs, or the workflow itself. */
+    const holdingIn = (text: string) => {
+        const plain = text.replace(/^[ \t]*#.*\n/gm, '').replace(/[ \t]+#[ \t].*$/gm, '');
+        const grants = (part: string) => /(?:id-token|pages):\s*['"]?write\b|write-all/.test(part);
+        const start = plain.search(/^jobs:/m);
+        return [
+            ...(grants(start < 0 ? plain : plain.slice(0, start)) ? ['the workflow'] : []),
+            ...jobsIn(plain)
+                .filter(([, lines]) => grants(lines))
+                .map(([id]) => id),
+        ];
+    };
+
+    it('gives what a deploy needs to the deploy job alone, and to no job in CI', () => {
+        expect(holdingIn(workflows.get('.github/workflows/ci.yml') ?? '')).toEqual([]);
+        expect(holdingIn(deploy)).toEqual(['deploy']);
+        expect(job('deploy')).toMatch(
+            /^ {8}permissions:\n {12}contents: read\n {12}pages: write\n {12}id-token: write\n(?! {12})/m
+        );
+        expect(job('deploy')).toMatch(/^ {8}environment:\n {12}name: github-pages\n/m);
+    });
+
+    it('builds the demo with read access alone, and uploads that build', () => {
+        expect(job('site')).not.toMatch(/^ {8}permissions:/m);
+        expect(runsIn(job('site'))).toContain('npm run build:demo');
+        expect(job('site')).toMatch(/uses: actions\/upload-pages-artifact@[0-9a-f]{40}\b/);
+        expect(job('site')).toMatch(/^ {18}path: dist\/demo$/m);
+    });
+
+    it('deploys only the commit at the head of main, checked before the deploy job and again in it', () => {
+        const gate = job('head');
+        const deployJob = job('deploy');
+        /** A job's steps, each from its dash to the next, without comments. */
+        const stepsIn = (body: string) =>
+            `${body}\n`
+                .replace(/^[ \t]*#.*\n/gm, '')
+                .split(/\n(?= {12}- )/)
+                .slice(1)
+                .map((step) => step.trim());
+        expect(/^ {8}name: (.+)$/m.exec(gate)?.[1]).toBe('Check the commit is the head of main');
+        expect(gate).not.toMatch(/^ {8}environment:/m);
+        expect(gate).toMatch(/^ {8}permissions:\n {12}contents: read\n(?! {12})/m);
+        expect(gate).toMatch(/^ {12}head: \$\{\{ steps\.head\.outputs\.head \}\}\s*$/m);
+        expect(deployJob).toMatch(/^ {8}if: needs\.head\.outputs\.head == 'true'\s*$/m);
+        const check = stepsIn(gate).find((step) => /^ *id: head$/m.test(step)) ?? '';
+        expect(headBlockOf(check)).toMatch(
+            /gh api "repos\/\$GITHUB_REPOSITORY\/commits\/main" -q \.sha/
+        );
+        const steps = stepsIn(deployJob);
+        expect(steps[0]).toMatch(/^ *id: head$/m);
+        expect(headBlockOf(steps[0] ?? '')).toBe(headBlockOf(check));
+        for (const step of [check, steps[0] ?? '']) expect(step).not.toMatch(/\bexit 1\b/);
+        expect(steps.map((step) => /uses: (actions\/[\w-]+)@/.exec(step)?.[1])).toEqual([
+            undefined,
+            'actions/configure-pages',
+            'actions/deploy-pages',
+            undefined,
+        ]);
+        for (const step of steps.slice(1))
+            expect(step).toContain("if: steps.head.outputs.head == 'true'\n");
+        expect(deployJob).not.toMatch(/uses: actions\/checkout@/);
+        expect(() => headBlockOf('- name: No script\n  uses: actions/checkout@v7')).toThrow();
+    });
+
+    it("gives each commit's run a group of its own, and runs one deploy at a time, never canceling one under way", () => {
+        expect(deploy).toMatch(
+            /^concurrency:\n {4}group: deploy-\$\{\{ github\.sha \}\}\n {4}cancel-in-progress: false\n/m
+        );
+        expect(job('deploy')).toMatch(
+            /^ {8}concurrency:\n {12}group: pages\n {12}cancel-in-progress: false\n/m
         );
     });
 });

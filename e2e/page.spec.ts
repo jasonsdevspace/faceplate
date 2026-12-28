@@ -7,8 +7,10 @@ import {
     expectShown,
     infoBodyOf,
     infoWithHost,
+    NOTICE,
     SHOWN,
     statusLineOf,
+    switchReady,
     test,
 } from './support.ts';
 
@@ -223,8 +225,8 @@ test.describe('the session cookie', () => {
     });
 });
 
-test.describe('the demo, at a path of its own', () => {
-    test('shows the host name and kvmd version with nothing reaching the network, and passes axe', async ({
+test.describe('the demo, at the path it deploys to', () => {
+    test('says it shows recorded data, and shows the V4 Plus with nothing reaching the network, passing axe', async ({
         page,
     }) => {
         const sent: string[] = [];
@@ -236,8 +238,113 @@ test.describe('the demo, at a path of its own', () => {
             await page.emulateMedia({ colorScheme });
             await page.goto(DEMO);
             await expectShown(page, SHOWN.v4plus);
+            await expect(
+                page.getByRole('heading', { level: 2, name: NOTICE.heading })
+            ).toBeVisible();
+            await expect(page.getByText(NOTICE.text, { exact: true })).toBeVisible();
+            const choices = page.getByRole('radiogroup', { name: NOTICE.label });
+            await expect(choices.getByRole('radio', { name: NOTICE.v4plus })).toBeChecked();
+            await expect(choices.getByRole('radio', { name: NOTICE.v2 })).not.toBeChecked();
             expect(await axeFindings(page)).toEqual([]);
         }
         expect(sent).toEqual([]);
+    });
+
+    test('switches between the two recorded devices by keyboard, keeping focus on the choice', async ({
+        page,
+    }) => {
+        const sent: string[] = [];
+        await page.route('**/api/**', (route) => {
+            sent.push(route.request().url());
+            return route.abort();
+        });
+        await page.goto(DEMO);
+        await expectShown(page, SHOWN.v4plus);
+        await switchReady(page);
+        const v4plus = page.getByRole('radio', { name: NOTICE.v4plus });
+        const v2 = page.getByRole('radio', { name: NOTICE.v2 });
+        await v4plus.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(v2).toBeChecked();
+        await expectShown(page, SHOWN.v2);
+        await expect(v2).toBeFocused();
+        expect(await axeFindings(page)).toEqual([]);
+        await page.keyboard.press('ArrowLeft');
+        await expect(v4plus).toBeChecked();
+        await expectShown(page, SHOWN.v4plus);
+        await expect(v4plus).toBeFocused();
+        expect(sent).toEqual([]);
+    });
+});
+
+test.describe('the demo, once its script takes over', () => {
+    test('asks for the device once, and never restarts its first load', async ({ page }) => {
+        // Each request the page's client builds for /api/info, counted as the page builds it, since
+        // the demo's answers come from inside the page and no route sees them.
+        await page.addInitScript(() => {
+            const seen = { info: 0 };
+            Object.assign(window, { seen });
+            const Built = window.Request;
+            window.Request = class extends Built {
+                constructor(input: RequestInfo | URL, init?: RequestInit) {
+                    super(input, init);
+                    if (!(input instanceof Built) && new URL(this.url).pathname === '/api/info')
+                        seen.info += 1;
+                }
+            };
+        });
+        await page.goto(DEMO);
+        await expectShown(page, SHOWN.v4plus);
+        // A restart begins before the list draws, so by the time the list shows it has asked again.
+        expect(await page.evaluate((): unknown => Reflect.get(window, 'seen'))).toEqual({
+            info: 1,
+        });
+    });
+});
+
+test.describe('the demo, switching devices', () => {
+    test('loads the other device as Try again does, in the kept room, and says nothing on the status line', async ({
+        page,
+    }) => {
+        // The demo answers from inside the page, so the answer is held where the page reads it,
+        // at its body, from when the test holds it until the test lets it go.
+        await page.addInitScript(() => {
+            let held: Promise<void> | null = null;
+            let release = () => {};
+            document.addEventListener('hold-answers', () => {
+                held = new Promise<void>((resolve) => {
+                    release = resolve;
+                });
+            });
+            document.addEventListener('release-answers', () => release());
+            const read: unknown = Object.getOwnPropertyDescriptor(
+                Response.prototype,
+                'json'
+            )?.value;
+            if (typeof read !== 'function') throw new Error('A response has no json method.');
+            Object.defineProperty(Response.prototype, 'json', {
+                value: async function (this: Response) {
+                    if (held) await held;
+                    const body: unknown = await Reflect.apply(read, this, []);
+                    return body;
+                },
+            });
+        });
+        await page.goto(DEMO);
+        await expectShown(page, SHOWN.v4plus);
+        await switchReady(page);
+        await page.evaluate(() => document.dispatchEvent(new Event('hold-answers')));
+        await page.getByRole('radio', { name: NOTICE.v2 }).check();
+        const room = page.locator('.fp-kept-room');
+        // The loading line shows once the wait outlasts `--dk-wait`.
+        await expect(room.getByText('Loading the device.', { exact: true })).toBeVisible();
+        await expect(room).toHaveAttribute('aria-busy', 'true');
+        await expect(page.locator('.dk-waiting')).toHaveCount(0);
+        await expect(page.getByText('Loading Faceplate.')).toHaveCount(0);
+        await expect(statusLineOf(page)).toBeEmpty();
+        await page.evaluate(() => document.dispatchEvent(new Event('release-answers')));
+        await expectShown(page, SHOWN.v2);
+        expect(await room.getAttribute('aria-busy')).toBeNull();
+        await expect(statusLineOf(page)).toBeEmpty();
     });
 });

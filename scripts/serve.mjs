@@ -8,7 +8,7 @@
  * file whole, with no compression, sent again on each visit by `Cache-Control: no-store`, and the
  * stand-in on `/api/` beside it on the same origin. It puts no login in front of the page, so a
  * visit brings the stand-in's session cookie itself, as the audit does. `static` serves the demo as
- * a static host does, under `/demo/`, compressed at gzip's level 6 and kept by the browser.
+ * GitHub Pages does, under `/faceplate/`, compressed at gzip's level 6 and kept by the browser.
  */
 import { readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -25,7 +25,7 @@ const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 /** Where each way's files are, and the path they are served under. */
 export const WAYS = {
     pikvm: { root: join(DIST, 'extra/usr/share/kvmd/web/extras/faceplate'), prefix: PAGE },
-    static: { root: join(DIST, 'demo'), prefix: '/demo/' },
+    static: { root: join(DIST, 'demo'), prefix: '/faceplate/' },
 };
 
 /** @type {Readonly<Record<string, string>>} */

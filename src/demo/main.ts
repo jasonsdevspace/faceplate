@@ -1,6 +1,5 @@
-/** The demo's entry: the same page, reading the V4 Plus profile from the core inside it. */
+/** The demo's entry: its own page, reading the profiles from the stand-in's core inside it. */
 import { mount } from '../app/mount.tsx';
-import v4plus from '../stand-in/profiles/v4plus.json' with { type: 'json' };
-import { inPageTransport } from './in-page.ts';
+import { page } from './page.tsx';
 
-mount(inPageTransport(v4plus));
+mount(page());

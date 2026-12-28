@@ -3,17 +3,15 @@ import '@jasonsdevspace/design-kit/base.css';
 import '@jasonsdevspace/design-kit/components.css';
 import './faceplate.css';
 
+import type { ReactNode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 
-import type { KvmdTransport } from './kvmd.ts';
-import { page } from './page.tsx';
-
 /**
- * Takes over the frame the first HTML holds in its root, keeping its nodes, and reads the device
- * through the transport given.
+ * Takes over the frame the first HTML holds in its root with the tree given, keeping its nodes. The
+ * extra and the demo each hand it the tree their first HTML was rendered from.
  */
-export const mount = (transport: KvmdTransport) => {
+export const mount = (tree: ReactNode) => {
     const root = document.getElementById('root');
     if (!root) throw new Error('The page has no element with the id "root" to draw the app in.');
-    hydrateRoot(root, page(transport));
+    hydrateRoot(root, tree);
 };

@@ -1,6 +1,16 @@
 import type { ElementHandle, Page } from '@playwright/test';
 
-import { alertOf, expect, expectShown, SHOWN, statusLineOf, test } from './support.ts';
+import {
+    alertOf,
+    DEMO,
+    expect,
+    expectShown,
+    NOTICE,
+    SHOWN,
+    statusLineOf,
+    switchReady,
+    test,
+} from './support.ts';
 
 /*
  * The first HTML is the page's frame, which the script takes over in place. What it says before the
@@ -177,4 +187,34 @@ test('says the device is loading only once Try again is pressed, and keeps the n
     release();
     await expectShown(page, SHOWN.v4plus);
     expect(await page.locator(FRAME.room).getAttribute('aria-busy')).toBeNull();
+});
+
+test.describe('the demo', () => {
+    /** The demo's script, which a test holds back. */
+    const DEMO_SCRIPT = '**/faceplate/assets/*.js';
+
+    test('says it shows recorded data before its script runs, with the switch off until it does', async ({
+        page,
+    }) => {
+        const release = await hold(page, DEMO_SCRIPT);
+        await page.goto(DEMO, { waitUntil: 'commit' });
+        const heading = page.getByRole('heading', { level: 2, name: NOTICE.heading });
+        await expect(heading).toBeVisible();
+        await expect(page.getByText(NOTICE.text, { exact: true })).toBeVisible();
+        const choices = page.getByRole('radiogroup', { name: NOTICE.label });
+        const v4plus = choices.getByRole('radio', { name: NOTICE.v4plus });
+        const radios = [v4plus, choices.getByRole('radio', { name: NOTICE.v2 })];
+        for (const radio of radios) await expect(radio).toBeDisabled();
+        await expect(v4plus).toBeChecked();
+        const nodes = [await heading.elementHandle(), await choices.elementHandle()];
+        const box = await choices.boundingBox();
+
+        release();
+        await switchReady(page);
+        await expectShown(page, SHOWN.v4plus);
+        for (const radio of radios) await expect(radio).toBeEnabled();
+        for (const node of nodes)
+            expect(await node.evaluate((element) => element.isConnected)).toBe(true);
+        expect(await choices.boundingBox()).toEqual(box);
+    });
 });

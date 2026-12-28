@@ -4,8 +4,21 @@ import { expect, type Page, test as base } from '@playwright/test';
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
 
-/** Where the demo's build is served, at a path of its own. */
-export const DEMO = 'http://localhost:4174/demo/';
+/** Where the demo's build is served, at the path GitHub Pages serves it under. */
+export const DEMO = 'http://localhost:4174/faceplate/';
+
+/** What the demo's notice says, word for word, and its switch's label and choices. */
+export const NOTICE = {
+    heading: 'This demo shows recorded data',
+    text: 'Faceplate runs on a PiKVM, a small device that lets you use another computer from a browser. None is connected here. The data under Device was recorded from two real PiKVMs, with their names and addresses replaced.',
+    label: 'Recorded from',
+    v4plus: 'PiKVM V4 Plus',
+    v2: 'DIY PiKVM V2',
+} as const;
+
+/** Waits for the demo's switch to be turned on, which the script does once it takes the page over. */
+export const switchReady = (page: Page) =>
+    expect(page.getByRole('radio', { name: NOTICE.v2 })).toBeEnabled();
 
 /**
  * Answers `/api/info` with the body given, and holds the event socket open with nothing on it, so

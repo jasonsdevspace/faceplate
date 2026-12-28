@@ -4,10 +4,13 @@ import {
     alertOf,
     answerInfo,
     axeFindings,
+    DEMO,
     expect,
     expectShown,
     infoWithHost,
+    NOTICE,
     SHOWN,
+    switchReady,
     test,
 } from './support.ts';
 
@@ -273,5 +276,60 @@ test.describe('the tree', () => {
                 - paragraph: Check that the PiKVM is on and connected to your network.
               - button "Try again"`)
         );
+    });
+});
+
+test.describe('the demo', () => {
+    for (const width of [320, 1280])
+        for (const times of [1, 2])
+            for (const look of ['light', 'dark', 'forced'] as const)
+                test(`fits with either device at ${width} pixels, ${times}x text, ${look}`, async ({
+                    page,
+                }) => {
+                    await page.setViewportSize({ width, height: 800 });
+                    await page.emulateMedia(
+                        look === 'forced'
+                            ? { forcedColors: 'active' }
+                            : { colorScheme: look, forcedColors: 'none' }
+                    );
+                    await page.goto(DEMO);
+                    await textSize(page, times);
+                    await expectShown(page, SHOWN.v4plus);
+                    expect(await overflow(page)).toEqual([]);
+                    await switchReady(page);
+                    await page.getByRole('radio', { name: NOTICE.v2 }).check();
+                    await expectShown(page, SHOWN.v2);
+                    expect(await overflow(page)).toEqual([]);
+                });
+
+    test('fits at 320 pixels and twice the text under WCAG text spacing', async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 800 });
+        await page.goto(DEMO);
+        await textSize(page, 2);
+        await textSpacing(page);
+        await expectShown(page, SHOWN.v4plus);
+        expect(await overflow(page)).toEqual([]);
+    });
+
+    test('reads the notice and its switch under a heading of their own, before the device', async ({
+        page,
+    }) => {
+        await page.goto(DEMO);
+        await expectShown(page, SHOWN.v4plus);
+        await switchReady(page);
+        await expect(page.getByRole('heading')).toHaveText(['Faceplate', NOTICE.heading, 'Device']);
+        await expect(page.locator('main')).toMatchAriaSnapshot(`
+            - main:
+              - heading "${NOTICE.heading}" [level=2]
+              - paragraph: ${NOTICE.text}
+              - radiogroup "${NOTICE.label}":
+                - text: ${NOTICE.label}
+                - radio "${NOTICE.v4plus}" [checked]
+                - text: ${NOTICE.v4plus}
+                - radio "${NOTICE.v2}"
+                - text: ${NOTICE.v2}
+              - region "Device":
+                - heading "Device" [level=2]
+        `);
     });
 });
