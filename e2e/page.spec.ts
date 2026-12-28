@@ -301,3 +301,50 @@ test.describe('the demo, once its script takes over', () => {
         });
     });
 });
+
+test.describe('the demo, switching devices', () => {
+    test('loads the other device as Try again does, in the kept room, and says nothing on the status line', async ({
+        page,
+    }) => {
+        // The demo answers from inside the page, so the answer is held where the page reads it,
+        // at its body, from when the test holds it until the test lets it go.
+        await page.addInitScript(() => {
+            let held: Promise<void> | null = null;
+            let release = () => {};
+            document.addEventListener('hold-answers', () => {
+                held = new Promise<void>((resolve) => {
+                    release = resolve;
+                });
+            });
+            document.addEventListener('release-answers', () => release());
+            const read: unknown = Object.getOwnPropertyDescriptor(
+                Response.prototype,
+                'json'
+            )?.value;
+            if (typeof read !== 'function') throw new Error('A response has no json method.');
+            Object.defineProperty(Response.prototype, 'json', {
+                value: async function (this: Response) {
+                    if (held) await held;
+                    const body: unknown = await Reflect.apply(read, this, []);
+                    return body;
+                },
+            });
+        });
+        await page.goto(DEMO);
+        await expectShown(page, SHOWN.v4plus);
+        await switchReady(page);
+        await page.evaluate(() => document.dispatchEvent(new Event('hold-answers')));
+        await page.getByRole('radio', { name: NOTICE.v2 }).check();
+        const room = page.locator('.fp-kept-room');
+        // The loading line shows once the wait outlasts `--dk-wait`.
+        await expect(room.getByText('Loading the device.', { exact: true })).toBeVisible();
+        await expect(room).toHaveAttribute('aria-busy', 'true');
+        await expect(page.locator('.dk-waiting')).toHaveCount(0);
+        await expect(page.getByText('Loading Faceplate.')).toHaveCount(0);
+        await expect(statusLineOf(page)).toBeEmpty();
+        await page.evaluate(() => document.dispatchEvent(new Event('release-answers')));
+        await expectShown(page, SHOWN.v2);
+        expect(await room.getAttribute('aria-busy')).toBeNull();
+        await expect(statusLineOf(page)).toBeEmpty();
+    });
+});

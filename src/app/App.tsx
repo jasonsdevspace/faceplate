@@ -21,8 +21,12 @@ const SETTLE = 100;
 /** How long a load runs before the status line says it is loading, `--dk-wait`. */
 const WAIT = 400;
 
+/**
+ * Where the load stands. A load is `again` once an earlier one has ended, as after Try again or a
+ * new client, and only the page's first load draws the first HTML's waiting lines.
+ */
 type Loaded =
-    | { readonly state: 'loading' }
+    | { readonly state: 'loading'; readonly again: boolean }
     | { readonly state: 'failed' }
     | { readonly state: 'loaded'; readonly info: DeviceInfo };
 
@@ -68,21 +72,27 @@ const PageWaiting = () => (
 );
 
 const Device = ({ client, openLogin }: Props) => {
-    const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
+    const [loaded, setLoaded] = useState<Loaded>({ state: 'loading', again: false });
     // Each press of Try again counts, and starts the load again.
     const [attempt, setAttempt] = useState(0);
     const heading = useId();
     const focusNext = useFocusAfterDraw();
     const say = useStatus();
     const loading = useRef(false);
+    // Whether the load under way was asked for by Try again, which the status line speaks for. A
+    // load for a new client, as the demo's switch makes, says nothing there.
+    const retrying = useRef(false);
 
     useEffect(() => {
         const controller = new AbortController();
         const { signal } = controller;
         loading.current = true;
-        setLoaded({ state: 'loading' });
+        setLoaded((now) => ({
+            state: 'loading',
+            again: now.state !== 'loading' || now.again,
+        }));
         // The first load says nothing here, since a visitor arriving reads the page as it draws.
-        if (attempt > 0)
+        if (retrying.current)
             say(() => (loading.current && !signal.aborted ? 'Loading the device.' : null), {
                 settle: WAIT,
             });
@@ -91,7 +101,8 @@ const Device = ({ client, openLogin }: Props) => {
                 if (signal.aborted) return;
                 loading.current = false;
                 setLoaded({ state: 'loaded', info });
-                if (attempt > 0) say('Device loaded.');
+                if (retrying.current) say('Device loaded.');
+                retrying.current = false;
                 client.watchInfo((part) => {
                     setLoaded((now) =>
                         now.state === 'loaded'
@@ -103,6 +114,7 @@ const Device = ({ client, openLogin }: Props) => {
             (error: unknown) => {
                 if (signal.aborted) return;
                 loading.current = false;
+                retrying.current = false;
                 if (error instanceof SessionEnded) {
                     openLogin();
                     return;
@@ -116,6 +128,7 @@ const Device = ({ client, openLogin }: Props) => {
     }, [client, openLogin, say, attempt]);
 
     const tryAgain = () => {
+        retrying.current = true;
         setAttempt((at) => at + 1);
         // Try again goes with the failure, so focus goes to what is loading again.
         focusNext(heading);
@@ -123,6 +136,7 @@ const Device = ({ client, openLogin }: Props) => {
 
     const failed = loaded.state === 'failed';
     const waiting = loaded.state === 'loading';
+    const first = waiting && !loaded.again;
     return (
         <section aria-labelledby={heading}>
             <h2 id={heading} tabIndex={-1}>
@@ -138,11 +152,11 @@ const Device = ({ client, openLogin }: Props) => {
             </Callout>
             {/*
              * On the first load the waiting statuses are the busy signal, and design-kit keeps a
-             * status out of a busy part, so the room is busy only while Try again loads.
+             * status out of a busy part, so the room is busy only while a later load runs.
              */}
-            <div className="fp-kept-room" aria-busy={waiting && attempt > 0 ? true : undefined}>
-                {waiting && attempt === 0 ? <PageWaiting /> : null}
-                {waiting && attempt > 0 ? <p className="dk-loading">Loading the device.</p> : null}
+            <div className="fp-kept-room" aria-busy={waiting && !first ? true : undefined}>
+                {first ? <PageWaiting /> : null}
+                {waiting && !first ? <p className="dk-loading">Loading the device.</p> : null}
                 {waiting ? (
                     <div className="dk-room-copy" aria-hidden="true" inert>
                         <Terms info={ROOM} />
