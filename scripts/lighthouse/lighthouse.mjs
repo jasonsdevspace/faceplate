@@ -3,10 +3,13 @@
  *
  *   npm run lighthouse
  *
- * Runs after both builds. The extra is served as kvmd 4.248's nginx serves it, whole, uncompressed
- * and sent again on every visit, under `/extras/faceplate/` with the stand-in on the same origin,
- * and the stand-in's session cookie is passed in, so the audit measures the page with the device's
- * name and version drawn. The demo is served compressed, as a static host serves it.
+ * Runs after both builds. The extra is served as kvmd 4.248's nginx serves it, over HTTPS with
+ * HTTP/1.1, whole, uncompressed and sent again on every visit, under `/extras/faceplate/` with the
+ * stand-in on the same origin, and the stand-in's session cookie is passed in, so the audit measures
+ * the page with the device's name and version drawn. Its certificate is made for the run and its
+ * key never kept. The demo is served compressed, as a static host serves it. A run whose
+ * `/api/info` did not answer 200, or that ended at another address than the one audited, measured
+ * some other page, so it fails outright. Each trace prints its largest paint's element.
  *
  * Each must score a hundred for accessibility. Each must score at least ninety for performance,
  * paint its largest content and shift its layout within what a visit counts as good, and carry no
@@ -15,6 +18,11 @@
  * middle of the three. The page's failure draws after its failed request, which puts its largest
  * paint past the gate, so the browser tests hold that state instead.
  */
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { chromium } from '@playwright/test';
 import lighthouse from 'lighthouse';
 
@@ -35,17 +43,55 @@ const LIMITS = {
     static: { script: BUDGETS.demo.script.gzip.limit, style: BUDGETS.demo.style.gzip.limit },
 };
 
+/**
+ * The first node a report's details name, by its selector and its markup.
+ *
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+const nodeIn = (value) => {
+    if (!value || typeof value !== 'object') return null;
+    if ('type' in value && value.type === 'node' && 'snippet' in value)
+        return String(value.snippet);
+    for (const inner of Object.values(value)) {
+        const found = nodeIn(inner);
+        if (found) return found;
+    }
+    return null;
+};
+
+/**
+ * The requests a report lists.
+ *
+ * @param {import('lighthouse').Result} report
+ */
+const requestsOf = (report) => {
+    const details = report.audits['network-requests']?.details;
+    return details && 'items' in details && Array.isArray(details.items) ? details.items : [];
+};
+
+/**
+ * The status `/api/info` answered in a report, or null where the page never asked.
+ *
+ * @param {import('lighthouse').Result} report
+ */
+const infoStatusOf = (report) => {
+    const info = requestsOf(report).find((request) => String(request['url']).endsWith('/api/info'));
+    return info ? Number(info['statusCode']) : null;
+};
+
 /** @param {import('lighthouse').Result} report */
 const measureOf = (report) => {
-    const details = report.audits['network-requests']?.details;
-    const requests =
-        details && 'items' in details && Array.isArray(details.items) ? details.items : [];
+    const requests = requestsOf(report);
     /** @param {string} type */
     const bytes = (type) =>
         requests
             .filter((request) => request['resourceType'] === type)
             .reduce((sum, request) => sum + Number(request['transferSize'] ?? 0), 0);
     return {
+        landed: report.finalDisplayedUrl,
+        info: infoStatusOf(report),
+        element: nodeIn(report.audits['lcp-breakdown-insight']?.details),
         accessibility: report.categories['accessibility']?.score ?? 0,
         performance: report.categories['performance']?.score ?? 0,
         paint: report.audits['largest-contentful-paint']?.numericValue ?? Number.POSITIVE_INFINITY,
@@ -92,16 +138,44 @@ const timingMisses = (m) => [
     ...(m.shift > BUDGETS.layoutShift ? [`layout shift ${m.shift.toFixed(3)}`] : []),
 ];
 
+/**
+ * A certificate for this run alone, made in a folder that is gone before the audit starts, so no
+ * key is ever kept. A device serves its page over HTTPS, and setting up the connection is part of
+ * what a phone waits for.
+ */
+const certificate = () => {
+    const folder = mkdtempSync(join(tmpdir(), 'faceplate-lighthouse-'));
+    try {
+        const key = join(folder, 'key.pem');
+        const cert = join(folder, 'cert.pem');
+        execFileSync(
+            'openssl',
+            [
+                ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1'],
+                ...['-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'],
+                ...['-keyout', key, '-out', cert],
+            ],
+            { stdio: 'ignore' }
+        );
+        return { key: readFileSync(key, 'utf8'), cert: readFileSync(cert, 'utf8') };
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
+};
+
+const tls = certificate();
 const servers = /** @type {const} */ (['pikvm', 'static']).map((way) => {
-    const server = createBuildServer(way);
-    return { way, server, url: `http://localhost:${PORTS[way]}${WAYS[way].prefix}` };
+    const server = way === 'pikvm' ? createBuildServer(way, tls) : createBuildServer(way);
+    const scheme = way === 'pikvm' ? 'https' : 'http';
+    return { way, server, url: `${scheme}://localhost:${PORTS[way]}${WAYS[way].prefix}` };
 });
 for (const { way, server } of servers)
     await new Promise((resolve) => server.listen(PORTS[way], 'localhost', () => resolve(null)));
 
 const browser = await chromium.launch({
     channel: 'chromium',
-    args: [`--remote-debugging-port=${DEBUGGING}`],
+    // The certificate is the run's own, so no authority vouches for it.
+    args: [`--remote-debugging-port=${DEBUGGING}`, '--ignore-certificate-errors'],
 });
 /** @type {string[]} */
 const failures = [];
@@ -117,6 +191,8 @@ const run = async (way, url, categories) => {
     const result = await lighthouse(url, {
         port: DEBUGGING,
         onlyCategories: categories,
+        // The requests are listed in every run, so each is held to the page's answer from the API.
+        onlyAudits: ['network-requests'],
         output: 'json',
         logLevel: 'error',
         ...(way === 'pikvm'
@@ -125,32 +201,56 @@ const run = async (way, url, categories) => {
     });
     if (!result) throw new Error(`Lighthouse returned nothing for ${url}`);
     if (result.lhr.runtimeError) throw new Error(`${url}: ${result.lhr.runtimeError.message}`);
-    return measureOf(result.lhr);
+    const measure = measureOf(result.lhr);
+    if (measure.landed !== url)
+        throw new Error(`${url} ended at ${measure.landed}, not the page audited`);
+    if (way === 'pikvm' && measure.info !== 200)
+        throw new Error(`${url}: /api/info answered ${String(measure.info)}, not 200`);
+    return measure;
+};
+
+/**
+ * One build's audit: accessibility once, then performance, traced again on a miss. Each miss is
+ * added to `failures`.
+ *
+ * @param {Way} way
+ * @param {string} url
+ */
+const audit = async (way, url) => {
+    const { accessibility, findings } = await run(way, url, ['accessibility']);
+    const detail = findings.length > 0 ? ` (${findings.join(', ')})` : '';
+    console.log(`${url}: accessibility ${Math.round(accessibility * 100)}${detail}`);
+    if (accessibility < BUDGETS.accessibility)
+        failures.push(`${url} accessibility ${Math.round(accessibility * 100)}${detail}`);
+
+    const first = await run(way, url, ['performance']);
+    const measures = [first];
+    // A page that misses on timing is traced until there are three, and judged on the middle.
+    if (timingMisses(first).length > 0)
+        while (measures.length < TRACES) measures.push(await run(way, url, ['performance']));
+    for (const m of measures)
+        console.log(
+            `${url}: trace: largest paint ${Math.round(m.paint)} ms, its element ${m.element ?? 'not named'}, /api/info ${String(m.info)}`
+        );
+    const judged = middle(measures);
+    console.log(
+        `${url}: performance ${Math.round(judged.performance * 100)}, largest paint ${Math.round(judged.paint)} ms, layout shift ${judged.shift.toFixed(3)}, script ${judged.script} bytes, style ${judged.style} bytes${measures.length > 1 ? `, the middle of ${measures.length}` : ''}`
+    );
+    const misses = [
+        ...timingMisses(judged),
+        ...(judged.script > LIMITS[way].script ? [`script ${judged.script} bytes`] : []),
+        ...(judged.style > LIMITS[way].style ? [`style ${judged.style} bytes`] : []),
+    ];
+    if (misses.length > 0) failures.push(`${url} ${misses.join(', ')}`);
 };
 
 try {
     for (const { way, url } of servers) {
-        const { accessibility, findings } = await run(way, url, ['accessibility']);
-        const detail = findings.length > 0 ? ` (${findings.join(', ')})` : '';
-        console.log(`${url}: accessibility ${Math.round(accessibility * 100)}${detail}`);
-        if (accessibility < BUDGETS.accessibility)
-            failures.push(`${url} accessibility ${Math.round(accessibility * 100)}${detail}`);
-
-        const first = await run(way, url, ['performance']);
-        const measures = [first];
-        // A page that misses on timing is traced until there are three, and judged on the middle.
-        if (timingMisses(first).length > 0)
-            while (measures.length < TRACES) measures.push(await run(way, url, ['performance']));
-        const judged = middle(measures);
-        console.log(
-            `${url}: performance ${Math.round(judged.performance * 100)}, largest paint ${Math.round(judged.paint)} ms, layout shift ${judged.shift.toFixed(3)}, script ${judged.script} bytes, style ${judged.style} bytes${measures.length > 1 ? `, the middle of ${measures.length}` : ''}`
-        );
-        const misses = [
-            ...timingMisses(judged),
-            ...(judged.script > LIMITS[way].script ? [`script ${judged.script} bytes`] : []),
-            ...(judged.style > LIMITS[way].style ? [`style ${judged.style} bytes`] : []),
-        ];
-        if (misses.length > 0) failures.push(`${url} ${misses.join(', ')}`);
+        try {
+            await audit(way, url);
+        } catch (error) {
+            failures.push(error instanceof Error ? error.message : String(error));
+        }
     }
 } finally {
     await browser.close();
@@ -159,6 +259,9 @@ try {
 
 if (failures.length > 0) {
     console.error(`Short of the gate: ${failures.join('; ')}`);
+    // On GitHub each failure is also an annotation, so the run's summary names it.
+    if (process.env['GITHUB_ACTIONS'])
+        for (const failure of failures) console.log(`::error title=Lighthouse::${failure}`);
     process.exit(1);
 }
 console.log('Both builds meet the gate.');
