@@ -1,0 +1,216 @@
+import type { Page } from '@playwright/test';
+
+import {
+    alertOf,
+    answerInfo,
+    axeFindings,
+    expect,
+    expectShown,
+    infoWithHost,
+    SHOWN,
+    test,
+} from './support.ts';
+
+/** Holds `/api/info` back until released, so a test sees the page while it loads. */
+const holdInfo = async (page: Page) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    await page.route('**/api/info', async (route) => {
+        await held;
+        await route.fallback();
+    });
+    return () => release();
+};
+
+/** Sets the page's text size as a browser's setting does, by the root's font size. */
+const textSize = (page: Page, times: number) =>
+    page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size * 100}%`;
+    }, times);
+
+/** Whatever scrolls sideways or clips a description, by its name. */
+const overflow = (page: Page) =>
+    page.evaluate(() => {
+        const found: string[] = [];
+        const root = document.documentElement;
+        if (root.scrollWidth > root.clientWidth) found.push('the page scrolls sideways');
+        const body = document.querySelector('.dk-app-body');
+        if (body && body.scrollWidth > body.clientWidth) found.push('the body scrolls sideways');
+        for (const dd of document.querySelectorAll('dd'))
+            if (dd.scrollWidth > dd.clientWidth)
+                found.push(`a description is clipped: ${dd.textContent}`);
+        return found;
+    });
+
+const LONG_HOST = 'pikvm-with-a-host-name-far-longer-than-any-screen-is-wide-in-the-lab';
+
+test.describe('the fit', () => {
+    for (const width of [320, 1280])
+        for (const times of [1, 2])
+            for (const look of ['light', 'dark', 'forced'] as const)
+                test(`${width} pixels, ${times}x text, ${look}`, async ({ page }) => {
+                    await page.setViewportSize({ width, height: 800 });
+                    await page.emulateMedia(
+                        look === 'forced'
+                            ? { forcedColors: 'active' }
+                            : { colorScheme: look, forcedColors: 'none' }
+                    );
+                    await answerInfo(page, infoWithHost(LONG_HOST));
+                    await page.goto('./');
+                    expect(
+                        await page.evaluate(() => matchMedia('(forced-colors: active)').matches)
+                    ).toBe(look === 'forced');
+                    await textSize(page, times);
+                    await expectShown(page, { host: LONG_HOST, kvmd: SHOWN.v4plus.kvmd });
+                    expect(await overflow(page)).toEqual([]);
+                    await page.unroute('**/api/info');
+                    await page.route('**/api/info', (route) => route.abort());
+                    await page.reload();
+                    await textSize(page, times);
+                    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+                    expect(await overflow(page)).toEqual([]);
+                });
+});
+
+test('keeps the theme switch still when the list arrives', async ({ page }) => {
+    const release = await holdInfo(page);
+    await page.goto('./');
+    // The group draws no box of its own, so the switch is placed by its first choice.
+    const theme = page.getByRole('radio', { name: 'System' });
+    await expect(theme).toBeVisible();
+    // The loading line shows once the wait outlasts --dk-wait.
+    await expect(page.getByText('Loading the device.', { exact: true })).toBeVisible();
+    const before = (await theme.boundingBox())?.y;
+    expect(before).toBeGreaterThan(0);
+    release();
+    await expectShown(page, SHOWN.v4plus);
+    const after = (await theme.boundingBox())?.y;
+    expect(after).toBe(before);
+});
+
+/** WCAG's text spacing, on every element, by a sheet the page adopts, which its policy allows. */
+const textSpacing = (page: Page) =>
+    page.evaluate(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(
+            '* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }'
+        );
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    });
+
+test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    const release = await holdInfo(page);
+    await page.goto('./');
+    await textSize(page, 2);
+    await textSpacing(page);
+    const theme = page.getByRole('radio', { name: 'System' });
+    await expect(page.getByText('Loading the device.', { exact: true })).toBeVisible();
+    const before = (await theme.boundingBox())?.y;
+    expect(before).toBeGreaterThan(0);
+    expect(await overflow(page)).toEqual([]);
+    release();
+    await expectShown(page, SHOWN.v4plus);
+    expect((await theme.boundingBox())?.y).toBe(before);
+    expect(await overflow(page)).toEqual([]);
+});
+
+test('takes the keyboard from the skip link to main, Try again and the theme group', async ({
+    page,
+}) => {
+    await page.route('**/api/info', (route) => route.abort());
+    await page.goto('./');
+    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+    const reached: string[] = [];
+    for (let at = 0; at < 4; at += 1) {
+        await page.keyboard.press('Tab');
+        reached.push(
+            await page.evaluate(() => {
+                const focused = document.activeElement;
+                if (!focused) return '';
+                if (focused.matches('input[type=radio]')) return 'the theme group';
+                if (focused.matches('main')) return 'main';
+                return `${focused.tagName.toLowerCase()} ${focused.textContent.trim()}`;
+            })
+        );
+    }
+    expect(reached).toEqual(['a Skip to content', 'main', 'button Try again', 'the theme group']);
+});
+
+test('takes the keyboard from the skip link to main and the theme group once loaded', async ({
+    page,
+}) => {
+    await page.goto('./');
+    await expectShown(page, SHOWN.v4plus);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('main')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('radio', { name: 'System' })).toBeFocused();
+});
+
+/** The theme switch's part of the tree, the same in every state. */
+const THEME = `
+            - radiogroup "Theme":
+              - radio "System" [checked]
+              - text: System
+              - radio "Light"
+              - text: Light
+              - radio "Dark"
+              - text: Dark Your choice is saved for every page of this site.`;
+
+/** The page's tree, with the device's section as given, each line at the region's depth. */
+const tree = (device: string) => `
+          - log
+          - link "Skip to content":
+            - /url: "#main-content"
+          - banner:
+            - heading "Faceplate" [level=1]
+          - main:
+            - region "Device":
+              - heading "Device" [level=2]
+${device}${THEME}
+        `;
+
+test.describe('the tree', () => {
+    test('while loading', async ({ page }) => {
+        const release = await holdInfo(page);
+        await page.goto('./');
+        await expect(page.getByText('Loading the device.', { exact: true })).toBeVisible();
+        await expect(page.locator('body')).toMatchAriaSnapshot(
+            tree(`              - alert
+              - paragraph: Loading the device.`)
+        );
+        expect(await axeFindings(page)).toEqual([]);
+        release();
+    });
+
+    test('once loaded', async ({ page }) => {
+        await page.goto('./');
+        await expectShown(page, SHOWN.v4plus);
+        await expect(page.locator('body')).toMatchAriaSnapshot(
+            tree(`              - alert
+              - term: Host name
+              - definition: ${SHOWN.v4plus.host}
+              - term: kvmd version
+              - definition: "${SHOWN.v4plus.kvmd}"`)
+        );
+    });
+
+    test('once failed', async ({ page }) => {
+        await page.route('**/api/info', (route) => route.abort());
+        await page.goto('./');
+        await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+        await expect(page.locator('body')).toMatchAriaSnapshot(
+            tree(`              - alert:
+                - paragraph: "Error: The PiKVM could not be reached"
+                - paragraph: Check that the PiKVM is on and connected to your network.
+              - button "Try again"`)
+        );
+    });
+});

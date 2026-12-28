@@ -297,3 +297,69 @@ describe('the real-values job', () => {
         expect(total).toBe(1);
     });
 });
+
+describe('the build and the browser jobs', () => {
+    const ci = workflows.get('.github/workflows/ci.yml') ?? '';
+    const jobs = Object.fromEntries(jobsIn(ci));
+
+    /** The names of a job's steps, in order. */
+    const stepNames = (body: string) =>
+        stepsOf(body).map((step) => /- name: (.+)/.exec(step)?.[1]?.trim() ?? '');
+
+    it('names the checks job for the build it now runs, after the unit tests', () => {
+        expect(jobs['verify']).toMatch(/^ {8}name: Lint, test and build$/m);
+        const steps = stepNames(jobs['verify'] ?? '');
+        expect(steps.slice(-2)).toEqual(['Unit tests', 'Build']);
+        expect(runsIn(jobs['verify'] ?? '').at(-1)).toBe('npm run build');
+    });
+
+    it('runs the build in verify, after the unit tests', () => {
+        const [packageJson] = repositoryFiles(
+            import.meta.url,
+            (path) => path === 'package.json'
+        ).values();
+        const parsed: unknown = JSON.parse(packageJson ?? '{}');
+        const scripts =
+            typeof parsed === 'object' && parsed !== null && 'scripts' in parsed
+                ? parsed.scripts
+                : undefined;
+        const verify =
+            typeof scripts === 'object' && scripts !== null && 'verify' in scripts
+                ? scripts.verify
+                : undefined;
+        expect(typeof verify === 'string' ? verify.split(' && ').slice(-2) : []).toEqual([
+            'npm run test:run',
+            'npm run build',
+        ]);
+    });
+
+    it.each([
+        ['browser', 'Browser tests', 'npm run e2e'],
+        ['lighthouse', 'Lighthouse audits', 'npm run lighthouse'],
+    ])('has the %s job, which fetches Chromium alone within a time limit', (id, name, run) => {
+        const body = jobs[id] ?? '';
+        expect(body).toMatch(new RegExp(`^ {8}name: ${name}$`, 'm'));
+        const install = stepsOf(body).find((step) => /- name: Install Chromium/.test(step)) ?? '';
+        expect(install).toMatch(/^ +timeout-minutes: \d+$/m);
+        expect(install).toMatch(/npx --no-install playwright install chromium\n/);
+        expect(runsIn(body)).toContain(run);
+        expect(uncommented(body)).not.toMatch(/\bsecrets\b/);
+    });
+});
+
+describe('Dependabot', () => {
+    const [dependabot] = repositoryFiles(
+        import.meta.url,
+        (path) => path === '.github/dependabot.yml'
+    ).values();
+
+    it("holds design-kit's version back, so it moves by hand", () => {
+        const npm = /- package-ecosystem: npm\n([\s\S]*?)(?=\n {4}- package-ecosystem:|$)/.exec(
+            dependabot ?? ''
+        )?.[1];
+        const ignore = /^ {6}ignore:\n((?: {10}.*\n|\s*\n)*)/m.exec(npm ?? '')?.[1] ?? '';
+        expect(uncommented(ignore)).toMatch(
+            /^ {10}- dependency-name: '@jasonsdevspace\/design-kit'\n(?! {12}update-types)/m
+        );
+    });
+});

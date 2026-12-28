@@ -18,3 +18,6 @@ costs, and what holds it.
 6. [The pieces design-kit lacks are built in Faceplate
    first](0006-the-pieces-design-kit-lacks-are-built-in-faceplate-first.md): built here and weighed
    after each phase, over a design-kit issue and release before each screen.
+7. [The stand-in reaches the page through the transport it is
+   handed](0007-the-stand-in-reaches-the-page-through-its-transport.md): the API client's transport
+   as a value, over Mock Service Worker.

@@ -1,0 +1,46 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * The page in a real browser, on a desktop and a phone profile. `npm run e2e` builds both first.
+ * The extra's own files are served by Vite's preview with the stand-in mounted on the same origin,
+ * behind its login, and the demo's build as a static host serves it, at a path of its own.
+ *
+ * A test that passes only when run again fails the run in CI by name rather than hiding behind
+ * the retry.
+ */
+export default defineConfig({
+    testDir: '.',
+    fullyParallel: true,
+    forbidOnly: Boolean(process.env['CI']),
+    retries: process.env['CI'] ? 1 : 0,
+    failOnFlakyTests: Boolean(process.env['CI']),
+    reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
+    use: {
+        baseURL: 'http://localhost:4173/extras/faceplate/',
+        trace: 'retain-on-failure',
+        contextOptions: { reducedMotion: 'reduce' },
+    },
+    projects: [
+        { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+        { name: 'phone', use: { ...devices['Pixel 7'] } },
+    ],
+    webServer: [
+        {
+            command: 'npx --no-install vite preview',
+            cwd: '..',
+            // The page sits behind the login, so the server is ready once the API refuses a
+            // visitor with no session.
+            url: 'http://localhost:4173/api/auth/check',
+            ignoreHTTPSErrors: true,
+            reuseExistingServer: false,
+            timeout: 30_000,
+        },
+        {
+            command: 'node scripts/serve.mjs static 4174',
+            cwd: '..',
+            url: 'http://localhost:4174/demo/',
+            reuseExistingServer: false,
+            timeout: 30_000,
+        },
+    ],
+});

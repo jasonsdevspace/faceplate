@@ -54,6 +54,11 @@ updates:
           # The Node types follow the Node major in .nvmrc.
           - dependency-name: '@types/node'
             update-types: ['version-update:semver-major']
+          # design-kit moves by hand, in a pull request of its own, once its release's Upgrading
+          # notes are read and the page is checked, since a release can change what the page draws.
+          # A security fix for it still arrives on its own, since a rule that names only the
+          # package holds back version updates alone.
+          - dependency-name: '@jasonsdevspace/design-kit'
 
     - package-ecosystem: github-actions
       directory: /

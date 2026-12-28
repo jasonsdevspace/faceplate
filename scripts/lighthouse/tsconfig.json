@@ -1,0 +1,17 @@
+{
+    // The Lighthouse audit alone. Lighthouse's own declarations fail the shared config's check of
+    // library types, since its trace engine's types disagree under exactOptionalPropertyTypes and
+    // its message types read a global it declares only in an internal file, so this one program
+    // skips that check. The script itself is still checked under every strict option.
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "types": ["node"],
+        "allowJs": true,
+        "checkJs": true,
+        "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "resolveJsonModule": true,
+        "skipLibCheck": true
+    },
+    "include": ["*.mjs"]
+}

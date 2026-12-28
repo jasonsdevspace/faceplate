@@ -23,7 +23,7 @@ concurrency:
 # installed.
 jobs:
     verify:
-        name: Lint and test
+        name: Lint, test and build
         runs-on: ubuntu-26.04
         timeout-minutes: 10
         steps:
@@ -63,6 +63,90 @@ jobs:
 
             - name: Unit tests
               run: npm run test:run
+
+            # The extra as a device receives it, so a change that type-checks but does not bundle is
+            # caught here.
+            - name: Build
+              run: npm run build
+
+    # The page in a real browser, on a desktop and a phone profile: the extra's production build
+    # served by Vite's preview with the stand-in on the same origin, and the demo's build at a path
+    # of its own, with an axe audit of every state reached. Its own job, so it runs beside the
+    # checks above rather than after them.
+    browser:
+        name: Browser tests
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up Node
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: 'npm'
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            # The runner image has the libraries Chromium needs, so only the browser is fetched.
+            # Chromium is started once here, so a library a later image lacks fails this step, not a
+            # test.
+            - name: Install Chromium
+              timeout-minutes: 3
+              run: |
+                  npx --no-install playwright install chromium
+                  node -e "require('@playwright/test').chromium.launch().then((browser) => browser.close())"
+
+            # The script builds the extra and the demo before it runs the tests.
+            - name: Browser tests
+              run: npm run e2e
+
+            - name: Upload the report on failure
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: playwright-report
+                  path: |
+                      playwright-report
+                      test-results
+                  retention-days: 7
+
+    # Lighthouse as a phone on a slow network loads the page: the extra served as kvmd serves it,
+    # whole and uncached, and the demo compressed, each held to a hundred for accessibility,
+    # ninety for performance, a largest paint and a layout shift a visit counts as good, and the
+    # script and style budgets. Its own job, so it runs beside the browser tests.
+    lighthouse:
+        name: Lighthouse audits
+        runs-on: ubuntu-26.04
+        timeout-minutes: 10
+        steps:
+            - name: Checkout
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Set up Node
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: 'npm'
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            - name: Install Chromium
+              timeout-minutes: 3
+              run: |
+                  npx --no-install playwright install chromium
+                  node -e "require('@playwright/test').chromium.launch().then((browser) => browser.close())"
+
+            # The script builds the extra and the demo before it audits them.
+            - name: Lighthouse audits
+              run: npm run lighthouse
 
     # The list of the test devices' real values reaches this job alone, and in it the one step that
     # runs the check, which installs nothing first, so no package's code and nothing an earlier step

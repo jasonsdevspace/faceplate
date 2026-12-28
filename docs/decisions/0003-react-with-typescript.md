@@ -38,3 +38,15 @@ outside React's state, handled by the elements they arrive on.
 
 - `npm run type-check` holds the repository's TypeScript to the shared strict config.
 - `npm run lint` refuses type assertions and non-null assertions in TypeScript.
+
+## Amendments
+
+- December 28, 2026, with the app skeleton: React's runtime, React and React DOM 19.3.1 with
+  their scheduler, measured from the production build, is 67,400 bytes at gzip's level 6 of the
+  extra's 75,778-byte script, and 218,240 bytes raw. kvmd's nginx sends the page uncompressed and
+  uncached, so a device sends those raw bytes on every visit. design-kit's script is 7,379 bytes
+  gzipped, and the page's own about 1,850. These now hold the choice and its cost:
+    - `scripts/build-output.test.ts`, which holds the extra's script and style to the byte budgets
+      in `scripts/budgets.mjs`, raw and gzipped.
+    - The Lighthouse audits in CI, `scripts/lighthouse/lighthouse.mjs`, which hold the loaded page
+      to ninety for performance, with the same budgets, as a device serves it.

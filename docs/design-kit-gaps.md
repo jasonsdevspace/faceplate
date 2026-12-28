@@ -85,3 +85,22 @@ to design-kit's conventions.
 - **What a move would take.** Cells of different widths in the button grid, with the arrow keys
   moving between rows of uneven length.
 - **Outcome.** Unchecked against the button grid, as of December 27, 2026.
+
+## A loading line over its room copy
+
+- **What it does.** Holds a part's loading line over the room copy of what is coming, in one grid
+  cell, so the part keeps the same room while it waits as once its content comes, and nothing after
+  it moves.
+- **Closest design-kit piece.** A `dk-room-copy` with a `.dk-loading` line. The two stack in flow,
+  so the part's room grows by the line while it waits, and shrinks by it when the content comes.
+- **Where it lives.** The Device section, as the `fp-kept-room` class in `src/app/faceplate.css`.
+- **Another app.** Any part that shows a loading line while it holds its room.
+- **Ties.** None to React or to kvmd.
+- **What a move would take.** design-kit stacking a `.dk-loading` line over a `.dk-room-copy` in a
+  busy part.
+- **Bytes.** 135 bytes of style, 91 gzipped on their own.
+- **Tests.** `e2e/layout.spec.ts`: the theme switch's top does not move when the list arrives, at
+  1280 pixels and at 320 pixels at twice the text size under WCAG text spacing, with the page's fit
+  checked at 320 and 1280 pixels, at one and two times the text size, in both themes and in forced
+  colors.
+- **Outcome.** A gap, as of December 28, 2026.

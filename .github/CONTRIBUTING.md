@@ -15,14 +15,15 @@ npm run verify
 
 ## The workflows
 
-- **CI** runs `npm run verify`'s checks in its "Lint and test" job, on every pull request and on
-  every push to main. Its "Real values" job reads the list of the test devices' real values from a
+- **CI** runs `npm run verify`'s checks in its "Lint, test and build" job, on every pull request and
+  on every push to main. Its "Browser tests" job runs `npm run e2e`, and its "Lighthouse audits" job
+  `npm run lighthouse`. Its "Real values" job reads the list of the test devices' real values from a
   repository secret, and installs nothing before it runs the check. GitHub hands no secret to a pull
   request from a fork, so that job fails on one.
 - **Pull request message** holds a pull request's title and body to the commit message check, when a
   pull request opens, each time its title or body changes, and on each push.
 
-Both are required before a pull request can merge.
+Every job of both is required before a pull request can merge.
 
 ## Writing
 

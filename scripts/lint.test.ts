@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 /*
  * The stand-in's core runs in the demo's page, so the lint refuses anything of Node's in it, in
  * every form an import or a global takes, while the dev server's adapter, which runs in Node alone,
- * may use it.
+ * may use it. The page itself may import neither the stand-in nor the demo, so the extra can never
+ * ship them.
  */
 
 const eslint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) });
@@ -81,6 +82,56 @@ describe('the lint on the stand-in', { timeout: 30_000 }, () => {
 
     it('allows the core as it is', async () => {
         const results = await eslint.lintFiles(['src/stand-in/*.ts']);
+        expect(results.flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId))).toEqual([]);
+    });
+});
+
+/** The import rules a text breaks, linted as if it were the file at a path. */
+const importRulesBroken = async (code: string, filePath: string): Promise<string[]> => {
+    const [result] = await eslint.lintText(code, { filePath });
+    return (result?.messages ?? [])
+        .filter(
+            ({ ruleId }) =>
+                ruleId === null ||
+                ruleId === 'no-restricted-imports' ||
+                ruleId === 'no-restricted-syntax'
+        )
+        .map(({ ruleId, message }) => ruleId ?? message);
+};
+
+describe('the lint on the page', { timeout: 30_000 }, () => {
+    it.each([
+        [
+            "import { TOKEN } from '../stand-in/login.ts';\nexport const t = TOKEN;\n",
+            'no-restricted-imports',
+        ],
+        [
+            "import type { Profile } from '../stand-in/stand-in.ts';\nexport type P = Profile;\n",
+            'no-restricted-imports',
+        ],
+        ["export { inPageTransport } from '../demo/in-page.ts';\n", 'no-restricted-imports'],
+        ["export const load = () => import('../demo/main.ts');\n", 'no-restricted-syntax'],
+        ["export const load = () => import('../stand-in/login.ts');\n", 'no-restricted-syntax'],
+    ])('refuses %j in a file of the page', async (code, rule) => {
+        // Linted as the page's entry, which no other file imports, so the text standing in for it
+        // in the lint's program changes no other file's types.
+        expect(await importRulesBroken(code, 'src/app/main.tsx')).toContain(rule);
+    });
+
+    it("allows the stand-in in the client's tests and in the demo", async () => {
+        const code =
+            "import { TOKEN } from '../../stand-in/login.ts';\n\nexport const t = TOKEN;\n";
+        expect(await importRulesBroken(code, 'src/app/tests/client.test.ts')).toEqual([]);
+        expect(
+            await importRulesBroken(
+                "import { TOKEN } from '../stand-in/login.ts';\n\nexport const t = TOKEN;\n",
+                'src/demo/in-page.ts'
+            )
+        ).toEqual([]);
+    });
+
+    it('allows the page as it is', async () => {
+        const results = await eslint.lintFiles(['src/app/*.ts', 'src/app/*.tsx']);
         expect(results.flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId))).toEqual([]);
     });
 });

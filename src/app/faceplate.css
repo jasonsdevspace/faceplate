@@ -1,0 +1,23 @@
+/*
+ * The page's own rules, each in a `:where()` with no weight, as design-kit writes its own.
+ *
+ * The first HTML's reload line waits longer than its waiting line, by the `--dk-wait` design-kit
+ * names for a later waiting status, so it shows only once the script is plainly slow or blocked.
+ */
+.stalled {
+    --dk-wait: 10s;
+}
+
+/*
+ * A busy part that keeps its room: its loading line stands over the room copy of what is coming, in
+ * one grid cell, so the part is as tall while it waits as once its content draws, and nothing after
+ * it moves. The copy draws no box of its own, so its pieces take the cell themselves.
+ */
+:where(.fp-kept-room) {
+    display: grid;
+}
+
+:where(.fp-kept-room) > :where(*),
+:where(.fp-kept-room) > :where(.dk-room-copy) > :where(*) {
+    grid-area: 1 / 1;
+}

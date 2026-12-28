@@ -1,0 +1,183 @@
+import {
+    alertOf,
+    answerInfo,
+    axeFindings,
+    DEMO,
+    expect,
+    expectShown,
+    infoBodyOf,
+    infoWithHost,
+    SHOWN,
+    statusLineOf,
+    test,
+} from './support.ts';
+
+test.describe('the extra, served with the stand-in', () => {
+    test('shows the host name and kvmd version from /api/info, and passes axe in both themes', async ({
+        page,
+    }) => {
+        for (const colorScheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme });
+            await page.goto('./');
+            await expectShown(page, SHOWN.v4plus);
+            expect(await axeFindings(page)).toEqual([]);
+        }
+    });
+
+    test('shows the V2 profile as it answers', async ({ page }) => {
+        await answerInfo(page, infoBodyOf('v2'));
+        await page.goto('./');
+        await expectShown(page, SHOWN.v2);
+    });
+
+    test('shows the host name as text however it is written', async ({ page }) => {
+        const host = '<img src=x onerror=alert(1)>';
+        await answerInfo(page, infoWithHost(host));
+        await page.goto('./');
+        await expectShown(page, { host, kvmd: SHOWN.v4plus.kvmd });
+        await expect(page.locator('main img')).toHaveCount(0);
+    });
+
+    test('carries the policy as the first element of its head, with the theme script by its hash', async ({
+        page,
+    }) => {
+        await page.goto('./');
+        const first = page.locator('head > :first-child');
+        await expect(first).toHaveAttribute('http-equiv', 'Content-Security-Policy');
+        await expect(first).toHaveAttribute('content', /script-src 'self' 'sha256-[^']+'/);
+        await expect(page.locator('head meta[name="referrer"]')).toHaveAttribute(
+            'content',
+            'no-referrer'
+        );
+    });
+});
+
+test.describe('when the API cannot be reached', () => {
+    test('shows the failure, keeps it through a second failure, and recovers on Try again', async ({
+        page,
+    }) => {
+        await page.route('**/api/info', (route) => route.abort());
+        await page.goto('./');
+        const alert = alertOf(page);
+        await expect(alert).toContainText('The PiKVM could not be reached');
+        await expect(alert).toContainText(
+            'Check that the PiKVM is on and connected to your network.'
+        );
+        const tryAgain = page.getByRole('button', { name: 'Try again' });
+        // A first-load failure moves no focus.
+        await expect(tryAgain).not.toBeFocused();
+        const heading = page.getByRole('heading', { name: 'Device' });
+
+        await tryAgain.click();
+        await expect(heading).toBeFocused();
+        await expect(alert).toContainText('The PiKVM could not be reached');
+        // The failure that came back moved no focus, so the next Tab reaches Try again.
+        await expect(heading).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(tryAgain).toBeFocused();
+
+        await page.unroute('**/api/info');
+        await page.keyboard.press('Enter');
+        await expect(heading).toBeFocused();
+        await expectShown(page, SHOWN.v4plus);
+        await expect(alert).toHaveText('');
+        await expect(statusLineOf(page)).toContainText('Device loaded.');
+    });
+
+    test('passes axe in the failure, in both themes', async ({ page }) => {
+        await page.route('**/api/info', (route) => route.abort());
+        for (const colorScheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme });
+            await page.goto('./');
+            await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+            expect(await axeFindings(page)).toEqual([]);
+        }
+    });
+
+    test('says it is loading on the status line once a load after Try again outlasts the wait', async ({
+        page,
+    }) => {
+        let fail = true;
+        await page.route('**/api/info', async (route) => {
+            if (fail) return route.abort();
+            // A load slower than design-kit's wait, so its words are said first.
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            return route.fallback();
+        });
+        await page.goto('./');
+        await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+        fail = false;
+        await page.getByRole('button', { name: 'Try again' }).click();
+        await expect(statusLineOf(page)).toContainText('Loading the device.');
+        await expect(page.getByText('Loading the device.', { exact: true }).first()).toBeVisible();
+        await expectShown(page, SHOWN.v4plus);
+        await expect(statusLineOf(page)).toContainText('Device loaded.');
+    });
+});
+
+test.describe('when the session has ended', () => {
+    for (const status of [401, 403]) {
+        test(`opens PiKVM's login at the root on a ${status}`, async ({ page }) => {
+            await page.route('**/api/info', (route) =>
+                route.fulfill({ status, contentType: 'application/json', body: '{"ok":false}' })
+            );
+            // The stand-in's login would log in again and come back, so it is answered here.
+            await page.route('**/login', (route) =>
+                route.fulfill({ contentType: 'text/html', body: '<title>PiKVM login</title>' })
+            );
+            await page.goto('./');
+            await expect(page).toHaveURL('http://localhost:4173/login');
+        });
+    }
+});
+
+test.describe('the session cookie', () => {
+    test('is set by a visit with no session, held from page script, and carries the API and its socket', async ({
+        page,
+        context,
+    }) => {
+        const response = await page.goto('./');
+        // The visit went to the login and back to the page.
+        const chain: string[] = [];
+        for (let at = response?.request() ?? null; at; at = at.redirectedFrom())
+            chain.unshift(new URL(at.url()).pathname);
+        expect(chain).toEqual(['/extras/faceplate/', '/login', '/extras/faceplate/']);
+        const [cookie] = await context.cookies();
+        expect(cookie).toMatchObject({ name: 'auth_token', httpOnly: true, sameSite: 'Strict' });
+        expect(await page.evaluate(() => document.cookie)).not.toContain('auth_token');
+        await expectShown(page, SHOWN.v4plus);
+        const frame = await page.evaluate(
+            () =>
+                new Promise<string>((resolve, reject) => {
+                    const socket = new WebSocket(new URL('../../api/ws', document.baseURI));
+                    socket.addEventListener('message', (message) => {
+                        if (typeof message.data === 'string' && message.data.includes('"info"')) {
+                            socket.close();
+                            resolve(message.data);
+                        }
+                    });
+                    socket.addEventListener('error', () => reject(new Error('socket refused')));
+                })
+        );
+        expect(JSON.parse(frame)).toMatchObject({ event_type: 'info' });
+    });
+});
+
+test.describe('the demo, at a path of its own', () => {
+    test('shows the host name and kvmd version with nothing reaching the network, and passes axe', async ({
+        page,
+    }) => {
+        const sent: string[] = [];
+        await page.route('**/api/**', (route) => {
+            sent.push(route.request().url());
+            return route.abort();
+        });
+        for (const colorScheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme });
+            await page.goto(DEMO);
+            await expectShown(page, SHOWN.v4plus);
+            expect(await axeFindings(page)).toEqual([]);
+        }
+        expect(sent).toEqual([]);
+    });
+});
