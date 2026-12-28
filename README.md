@@ -42,6 +42,12 @@ The decisions that had a real alternative, with the options rejected and what ea
    supported](docs/decisions/0005-only-the-current-pikvm-os-is-supported.md)
 6. [The pieces design-kit lacks are built in Faceplate
    first](docs/decisions/0006-the-pieces-design-kit-lacks-are-built-in-faceplate-first.md)
+7. [The stand-in reaches the page through the transport it is
+   handed](docs/decisions/0007-the-stand-in-reaches-the-page-through-its-transport.md)
+8. [The page carries its own Content Security
+   Policy](docs/decisions/0008-the-page-carries-its-own-content-security-policy.md)
+9. [The first HTML is rendered from the page at build
+   time](docs/decisions/0009-the-first-html-is-rendered-from-the-page.md)
 
 Each piece Faceplate builds because design-kit has none that fits has an entry in [the
 ledger](docs/design-kit-gaps.md).
@@ -67,11 +73,13 @@ each commit message to the house style, and one that runs the real-values check 
 changes the stand-in. It runs by name, since the `.npmrc` turns npm's install scripts
 off and npm skips `prepare` with them.
 
-`npm run verify` runs what CI runs on every pull request: the type check of the scripts and the
-stand-in, the lint rules, the formatting, a prose check, a check that everything names the Node
-version in `.nvmrc`, a check that npm runs no install scripts or fetches a package from git or an
-address, the tests, which hold the workflows to the rules every workflow follows, the stand-in to
-kvmd's answers and the built extra to its layout and budgets, and then the build.
+`npm run verify` runs what CI's "Lint, test and build" job runs: the type check of the scripts, the
+stand-in, the page, the demo, the browser tests and the Lighthouse audit, the lint rules, the
+formatting, a prose check, a check that everything names the Node version in `.nvmrc`, a check that
+npm runs no install scripts or fetches a package from git or an address, the tests, which hold the
+workflows to the rules every workflow follows, the stand-in to kvmd's answers and the built extra to
+its layout and budgets, and then the build. CI's other jobs run `npm run e2e` and
+`npm run lighthouse`.
 
 ### The page
 
@@ -82,9 +90,9 @@ A visit with no session goes to the stand-in's `/login`, which logs in and retur
 `npm run build:demo` writes the demo to `dist/demo`, the same page with the stand-in inside it.
 `npm run preview` serves the built extra the way `npm run dev` serves the page.
 
-`npm run e2e` builds both and drives them in Chromium, on a desktop and a phone profile. Run it with
-`-- --workers=2` on a laptop. `npm run lighthouse` builds both and audits each, the extra served as
-a device serves it, whole and uncached, and the demo compressed.
+`npm run e2e` builds both and drives them in Chromium, on a desktop and a phone profile, with two
+workers outside CI. `npm run lighthouse` builds both and audits each, the extra served as a device
+serves it, over HTTPS, whole and uncached, and the demo compressed.
 
 ### The stand-in
 

@@ -89,18 +89,26 @@ to design-kit's conventions.
 ## A loading line over its room copy
 
 - **What it does.** Holds a part's loading line over the room copy of what is coming, in one grid
-  cell, so the part keeps the same room while it waits as once its content comes, and nothing after
-  it moves.
+  cell whose one column may shrink below a long word, so the part keeps the same room while it
+  waits as once its content comes, and nothing after it moves.
 - **Closest design-kit piece.** A `dk-room-copy` with a `.dk-loading` line. The two stack in flow,
-  so the part's room grows by the line while it waits, and shrinks by it when the content comes.
+  so the part's room grows by the line while it waits, and shrinks by it when the content comes,
+  which is design-kit's bug,
+  [jasonsdevspace/design-kit#1712](https://github.com/jasonsdevspace/design-kit/issues/1712).
 - **Where it lives.** The Device section, as the `fp-kept-room` class in `src/app/faceplate.css`.
-- **Another app.** Any part that shows a loading line while it holds its room.
+- **Another app.** Any app that loads data into a part that has to hold its room meanwhile.
 - **Ties.** None to React or to kvmd.
 - **What a move would take.** design-kit stacking a `.dk-loading` line over a `.dk-room-copy` in a
-  busy part.
-- **Bytes.** 135 bytes of style, 91 gzipped on their own.
-- **Tests.** `e2e/layout.spec.ts`: the theme switch's top does not move when the list arrives, at
-  1280 pixels and at 320 pixels at twice the text size under WCAG text spacing, with the page's fit
+  busy part, which design-kit#1712 tracks.
+- **Bytes.** 171 bytes of style, 123 gzipped on their own.
+- **Tests.** `e2e/layout.spec.ts`, on both Playwright profiles: the theme switch's top does not move
+  when the list arrives on the first load at one and two times the text size, nor on a load after
+  Try again at 320 pixels at twice the text size under WCAG text spacing, with the page's fit
   checked at 320 and 1280 pixels, at one and two times the text size, in both themes and in forced
-  colors.
-- **Outcome.** A gap, as of December 28, 2026.
+  colors, and at 320 pixels at twice the text size under WCAG text spacing on the first load.
+- **Known gap.** Under WCAG text spacing, the first load still moves the theme switch when the list
+  arrives, since design-kit's later waiting line keeps its room while hidden, so the first HTML's
+  two waiting lines outgrow the list. It moves until
+  [jasonsdevspace/design-kit#1713](https://github.com/jasonsdevspace/design-kit/issues/1713)
+  ships, and the first load is held there to its fit alone.
+- **Outcome.** A workaround design-kit#1712 tracks, as of December 28, 2026.

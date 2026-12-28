@@ -62,5 +62,3 @@ a route kvmd's own does not give.
       whose tile would not show or would open nothing, or a stale file a build left behind.
     - `e2e/page.spec.ts`, which serves the built extra under `/extras/faceplate/` behind the
       stand-in's login and drives it in a browser.
-    - A hand check on both test devices: the tile on the start page, and a private window
-      landing on PiKVM's login.

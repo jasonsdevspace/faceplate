@@ -30,12 +30,12 @@ Rejected. Built on the same page and profiles:
 
 Option B. The API client is handed a `fetch`, a socket opener and the base its `api/` paths are
 read against, and knows nothing of who answers. On a device, and in the dev server, the preview and
-the browser tests, the transport is the browser's own, with the session in kvmd's `HttpOnly`
+the browser tests of the extra, the transport is the browser's own, with the session in kvmd's `HttpOnly`
 cookie. The dev and preview servers mount the stand-in's Node adapter through a small Vite plugin,
 so the page, the API and the cookie share one origin, and the plugin puts the page behind a login
 as kvmd's nginx does. In the demo the transport is the stand-in's core inside the page, with kvmd's
 login headers on each request and a socket that replays the profile's events, so nothing goes to
-the network. Only the demo's entry imports the stand-in.
+the network. Of the code a browser loads, only the demo's, in `src/demo/`, imports the stand-in.
 
 ## Consequences
 
@@ -45,17 +45,20 @@ the network. Only the demo's entry imports the stand-in.
   no login page, and its policy allows no connection at all.
 - The browser tests drive the extra's own built files, and can answer or refuse any request the
   page makes.
-- The dev server's `/login` logs in at once and returns to the page, a convenience of its own, since
-  kvmd's login opens the start page.
+- The transport is the only seam between the page and whatever answers it. Video and snapshots will
+  each add a member to it, and will change both builds' policies.
+- The dev and preview servers' `/login` logs in at once and returns to the page, a convenience of
+  their own, since kvmd's login opens the start page.
 
 ## How it is tested
 
 - `src/app/tests/client.test.ts` reads both profiles through the demo's transport and through the
   stand-in's Node server with its cookie, with the same client the extra ships.
 - `scripts/stand-in-plugin.test.ts` holds the dev and preview servers' login, cookie, API and
-  socket on one origin, and a return address that never leaves the page.
+  socket on one origin, a return address that never leaves the page, and a raw path that resolves
+  into `/api/`, which the stand-in answers and never the page.
 - `scripts/build-output.test.ts` fails if the extra holds any mark of the stand-in, and checks the
-  demo holds them.
+  demo holds each mark its login and the V4 Plus profile carry.
 - `scripts/lint.test.ts` holds the lint rule that refuses an import of the stand-in or the demo from
   the page's code.
 - `e2e/page.spec.ts` drives the extra behind the stand-in's login and the demo at a path of its own.

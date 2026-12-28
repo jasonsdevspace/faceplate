@@ -21,3 +21,9 @@ costs, and what holds it.
 7. [The stand-in reaches the page through the transport it is
    handed](0007-the-stand-in-reaches-the-page-through-its-transport.md): the API client's transport
    as a value, over Mock Service Worker.
+8. [The page carries its own Content Security
+   Policy](0008-the-page-carries-its-own-content-security-policy.md): a meta tag the build writes,
+   over a header from an `nginx.ctx-server.conf`.
+9. [The first HTML is rendered from the page at build
+   time](0009-the-first-html-is-rendered-from-the-page.md): the frame rendered from the tree the
+   entry hydrates, over a frame written by hand.
