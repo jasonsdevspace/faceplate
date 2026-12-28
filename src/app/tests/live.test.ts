@@ -10,6 +10,7 @@ import { createStandIn, type Profile } from '../../stand-in/stand-in.ts';
 import {
     createKvmdClient,
     hostOf,
+    INFO_DEADLINE,
     type KvmdSocket,
     type KvmdSocketEvents,
     type KvmdTransport,
@@ -20,6 +21,7 @@ import {
     type DeviceStore,
     FIRST_WAIT,
     isFields,
+    LONGEST_WAIT,
     type PartName,
     PARTS,
     PING_EVERY,
@@ -250,9 +252,9 @@ class DrivenSocket implements KvmdSocket {
 const OK = () => new Response('{"ok":true,"result":{}}');
 
 /** A client whose sockets the test drives, with each check answered by `checks`. */
-const driven = (checks: () => Response | Promise<Response> = OK) => {
+const driven = (checks: (request: Request) => Response | Promise<Response> = OK) => {
     const sockets: DrivenSocket[] = [];
-    const fetched = vi.fn(() => Promise.resolve(checks()));
+    const fetched = vi.fn((request: Request) => Promise.resolve(checks(request)));
     const client = createKvmdClient({
         fetch: fetched,
         openSocket: (url) => {
@@ -270,11 +272,38 @@ const driven = (checks: () => Response | Promise<Response> = OK) => {
     return { client, sockets, socket, fetched };
 };
 
-/** The fields a held socket sends in these tests. */
-const sendFields = (socket: DrivenSocket) => {
-    socket.event('info', { node: { host: 'pikvm' } });
-    socket.event('info', { system: { kvmd: { version: '1' } } });
-    socket.event('hid', { online: true });
+/** What kvmd sends a new socket, as the V2 recorded it: each part's whole state, `info` by field. */
+const OPENING = v2.events.flatMap(({ event_type, event }) => {
+    const part = PARTS.find((name) => name === event_type);
+    return part && isFields(event) ? [{ part, event }] : [];
+});
+
+/** The name of each whole state in `OPENING`, `info` by field and every other part whole. */
+const nameOf = ({ part, event }: (typeof OPENING)[number]) =>
+    part === 'info' ? `info.${Object.keys(event).join()}` : part;
+
+/** Sends a socket what kvmd sends a new one, leaving out the whole states named. */
+const sendFields = (socket: DrivenSocket, ...without: string[]) => {
+    for (const opening of OPENING)
+        if (!without.includes(nameOf(opening))) socket.event(opening.part, opening.event);
+};
+
+/** A page whose events the test fires, each by its name. */
+const firedPage = () => {
+    type Fired = 'visible' | 'offline' | 'online';
+    const listeners: Record<Fired, (() => void)[]> = { visible: [], offline: [], online: [] };
+    const on = (name: Fired) => (listener: () => void) => {
+        listeners[name].push(listener);
+        return () => {
+            listeners[name] = listeners[name].filter((each) => each !== listener);
+        };
+    };
+    return {
+        page: { onVisible: on('visible'), onOffline: on('offline'), onOnline: on('online') },
+        fire: (name: Fired) => {
+            for (const listener of listeners[name]) listener();
+        },
+    };
 };
 
 /**
@@ -338,6 +367,20 @@ describe('the keepalive', () => {
         expect(fetched).toHaveBeenCalledTimes(1);
     });
 
+    it('ends a socket PONG_DEADLINE after a later ping that is never answered, and not before', async () => {
+        vi.useFakeTimers();
+        const { client, socket } = driven();
+        start(client, createDeviceStore(), signal().signal);
+        socket(0).open();
+        socket(0).pong();
+        await vi.advanceTimersByTimeAsync(PING_EVERY);
+        expect(socket(0).sent).toHaveLength(2);
+        await vi.advanceTimersByTimeAsync(PONG_DEADLINE - 1);
+        expect(socket(0).closed).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(socket(0).closed).toBe(true);
+    });
+
     it('counts a pong that does not come by the deadline as a closed socket', async () => {
         vi.useFakeTimers();
         const { client, socket } = driven();
@@ -351,19 +394,13 @@ describe('the keepalive', () => {
 
     it('pings at once when the page becomes visible, and the deadline counts from then', async () => {
         vi.useFakeTimers();
-        let visible = () => {};
+        const { page, fire } = firedPage();
         const { client, socket } = driven();
-        start(client, createDeviceStore(), signal().signal, {
-            onVisible: (listener) => {
-                visible = listener;
-                return () => {};
-            },
-            onOffline: () => () => {},
-        });
+        start(client, createDeviceStore(), signal().signal, page);
         socket(0).open();
         socket(0).pong();
         await vi.advanceTimersByTimeAsync(PING_EVERY - 1000);
-        visible();
+        fire('visible');
         expect(socket(0).sent).toHaveLength(2);
         await vi.advanceTimersByTimeAsync(PONG_DEADLINE - 1);
         expect(socket(0).closed).toBe(false);
@@ -372,17 +409,11 @@ describe('the keepalive', () => {
     });
 
     it('ends the socket at once when the browser goes offline', () => {
-        let offline = () => {};
+        const { page, fire } = firedPage();
         const { client, socket } = driven();
-        start(client, createDeviceStore(), signal().signal, {
-            onVisible: () => () => {},
-            onOffline: (listener) => {
-                offline = listener;
-                return () => {};
-            },
-        });
+        start(client, createDeviceStore(), signal().signal, page);
         socket(0).open();
-        offline();
+        fire('offline');
         expect(socket(0).closed).toBe(true);
     });
 });
@@ -423,6 +454,8 @@ describe('a socket that ends', () => {
         expect(sockets).toHaveLength(2);
         await vi.advanceTimersByTimeAsync(QUIET);
         expect(live.said).toEqual([LOST]);
+        expect(fetched).toHaveBeenCalledTimes(1);
+        expect(sockets).toHaveLength(2);
     });
 
     it('is tried again at 1, 3, 7, 15, 23 and 31 seconds while the check fails, and never sooner', async () => {
@@ -439,6 +472,52 @@ describe('a socket that ends', () => {
             expect(fetched).toHaveBeenCalledTimes(tries + 1);
             now = at;
         }
+    });
+
+    it.each<['online' | 'visible', string]>([
+        ['online', 'the network comes back'],
+        ['visible', 'the page becomes visible'],
+    ])(
+        'is tried at once when %s during a wait, and the wait after it is unchanged',
+        async (name) => {
+            vi.useFakeTimers();
+            const { page, fire } = firedPage();
+            const { client, socket, fetched } = driven(() => new Response('', { status: 502 }));
+            start(client, createDeviceStore(), signal().signal, page);
+            socket(0).open();
+            socket(0).hangUp();
+            // The checks at 1, 3, 7 and 15 seconds fail, so the next waits 8 seconds.
+            await vi.advanceTimersByTimeAsync(15_000);
+            expect(fetched).toHaveBeenCalledTimes(4);
+            fire(name);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(fetched).toHaveBeenCalledTimes(5);
+            await vi.advanceTimersByTimeAsync(LONGEST_WAIT - 1);
+            expect(fetched).toHaveBeenCalledTimes(5);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(fetched).toHaveBeenCalledTimes(6);
+        }
+    );
+
+    it('gives up on a check that never answers at INFO_DEADLINE, and tries again', async () => {
+        vi.useFakeTimers();
+        const { client, socket, fetched } = driven(
+            (request) =>
+                new Promise<Response>((_resolve, reject) => {
+                    request.signal.addEventListener('abort', () => {
+                        reject(
+                            new Error('The check was aborted.', { cause: request.signal.reason })
+                        );
+                    });
+                })
+        );
+        start(client, createDeviceStore(), signal().signal);
+        socket(0).open();
+        socket(0).hangUp();
+        await vi.advanceTimersByTimeAsync(FIRST_WAIT + INFO_DEADLINE - 1);
+        expect(fetched).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(1 + 2 * FIRST_WAIT);
+        expect(fetched).toHaveBeenCalledTimes(2);
     });
 
     it('keeps its growing wait for a socket that closes before it holds, and resets once one holds', async () => {
@@ -476,6 +555,7 @@ describe('a socket that ends', () => {
             expect(live.ended()).toBe(1);
             expect(fetched).toHaveBeenCalledTimes(1);
             expect(sockets).toHaveLength(1);
+            expect(live.said).toEqual([]);
         }
     );
 
@@ -511,6 +591,7 @@ describe('a socket that ends', () => {
         const fetchedThen = setup.fetched.mock.calls.length;
         const saidThen = live.said.length;
         load.abort();
+        expect(setup.socket(0).closed).toBe(true);
         answer(OK());
         await vi.advanceTimersByTimeAsync(60_000);
         expect(setup.fetched).toHaveBeenCalledTimes(fetchedThen);
@@ -549,26 +630,78 @@ describe('the status line', () => {
         expect(live.said).toEqual([LOST]);
     });
 
-    it('is current again only once every field the closed socket sent has come, and a pong after them', async () => {
+    /** A held socket closed for QUIET, so the status line has said the values may be stale. */
+    const lost = async () => {
+        vi.useFakeTimers();
+        const setup = driven();
+        const live = start(setup.client, createDeviceStore(), signal().signal);
+        hold(setup.socket(0));
+        setup.socket(0).hangUp();
+        await vi.advanceTimersByTimeAsync(QUIET);
+        expect(live.said).toEqual([LOST]);
+        return { live, again: setup.socket(1) };
+    };
+
+    it.each(OPENING.map(nameOf))(
+        'is not current while %s is still to come, and is once it has come and a pong after it',
+        async (name) => {
+            const { live, again } = await lost();
+            again.open();
+            sendFields(again, name);
+            again.pong();
+            again.pong();
+            expect(live.said).toEqual([LOST]);
+            const left = OPENING.find((opening) => nameOf(opening) === name);
+            if (!left) throw new Error(`no ${name}`);
+            again.event(left.part, left.event);
+            expect(live.said).toEqual([LOST]);
+            // The pong to the ping sent after the last whole state.
+            again.pong();
+            expect(live.said).toEqual([LOST, BACK]);
+            expect(live.link()).toBe('live');
+        }
+    );
+
+    it.each(OPENING.filter(({ part }) => part !== 'info').map(nameOf))(
+        'takes no change of %s that comes before its whole state for the whole state',
+        async (name) => {
+            const { live, again } = await lost();
+            const whole = OPENING.find((opening) => nameOf(opening) === name);
+            if (!whole) throw new Error(`no ${name}`);
+            again.open();
+            // A change carries what changed, never the field only a whole state holds.
+            const {
+                enabled: _enabled,
+                features: _features,
+                model: _model,
+                ...change
+            } = whole.event;
+            again.event(whole.part, change);
+            sendFields(again, name);
+            again.pong();
+            again.pong();
+            expect(live.said).toEqual([LOST]);
+            again.event(whole.part, whole.event);
+            again.pong();
+            expect(live.said).toEqual([LOST, BACK]);
+        }
+    );
+
+    it('holds a later socket on what kvmd sends a new one, though an earlier socket had more', async () => {
         vi.useFakeTimers();
         const { client, socket } = driven();
         const live = start(client, createDeviceStore(), signal().signal);
-        hold(socket(0));
+        socket(0).open();
+        sendFields(socket(0));
+        // A field kvmd's socket handler never sends a new socket, as a kvmd before it might have.
+        socket(0).event('info', { gone: { was: true } });
+        socket(0).pong();
+        socket(0).pong();
         socket(0).hangUp();
         await vi.advanceTimersByTimeAsync(QUIET);
         expect(live.said).toEqual([LOST]);
-        const again = socket(1);
-        again.open();
-        again.event('info', { node: { host: 'pikvm' } });
-        again.event('hid', { online: false });
-        again.pong();
-        expect(live.said).toEqual([LOST]);
-        again.event('info', { system: { kvmd: { version: '2' } } });
-        expect(live.said).toEqual([LOST]);
-        // The pong to the ping sent after the last field.
-        again.pong();
+        hold(socket(1));
         expect(live.said).toEqual([LOST, BACK]);
-        expect(live.link()).toBe('live');
     });
 
     it('says lost once and current never for a link that keeps flapping, then current once when it holds', async () => {
@@ -698,7 +831,7 @@ describe('an event that carries part of a state', () => {
         const store = createDeviceStore();
         start(client, store, signal().signal);
         socket(0).open();
-        sendFields(socket(0));
+        socket(0).event('info', { system: { kvmd: { version: '1' } } });
         socket(0).hangUp();
         await vi.advanceTimersByTimeAsync(FIRST_WAIT);
         socket(1).open();

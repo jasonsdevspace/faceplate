@@ -17,8 +17,9 @@ export type DeviceState = { readonly [Part in PartName]?: Fields };
 
 /**
  * How many levels of each part's event merge into the part before a value replaces the one before
- * it whole, from kvmd's granularity tables: `info` sends each field whole, `hid` and `msd` send a
- * field of `keyboard`, `mouse` or `storage` on its own, and the rest send each field whole.
+ * it whole, from kvmd's granularity tables and, for `switch`, which has none, its state masks:
+ * `info` sends each field whole, `hid` and `msd` send a field of `keyboard`, `mouse` or `storage`
+ * on its own, and the rest send each field whole.
  */
 const DEPTH: Readonly<Record<PartName, number>> = {
     info: 1,
@@ -49,9 +50,38 @@ const merged = (before: unknown, after: Fields, depth: number): Fields => {
     return Object.fromEntries(fields);
 };
 
-/** The names a part's fields are tracked by while the store waits to be current. */
-const unitsOf = (part: PartName, event: Fields): string[] =>
-    part === 'info' ? Object.keys(event).map((name) => `info.${name}`) : [part];
+/**
+ * The field only a part's whole state holds, from the fields kvmd's granularity tables mark as
+ * sent in full, and for `switch` from its state masks, which send `model` only in the whole state.
+ * A change that reaches a new socket before the whole state lacks it, so it is never taken for the
+ * whole state.
+ */
+const WHOLE_ONLY: Readonly<Record<Exclude<PartName, 'info'>, string>> = {
+    hid: 'enabled',
+    atx: 'enabled',
+    msd: 'enabled',
+    streamer: 'features',
+    switch: 'model',
+};
+
+/** The fields of `info`, one for each of kvmd's info submanagers. */
+const INFO_FIELDS = ['system', 'auth', 'meta', 'extras', 'health', 'uptime', 'node', 'fan'];
+
+/**
+ * Everything kvmd sends a new socket, from its socket handler, which asks every part for its whole
+ * state: each part other than `info` tracked whole, and `info` tracked by field, since kvmd sends
+ * its whole state one field to an event. A device with no Switch and no fan still sends both, a
+ * Switch with no units and a fan not monitored, as the recorded V2 profile shows.
+ */
+const WHOLE_STATES = [...INFO_FIELDS.map((name) => `info.${name}`), ...Object.keys(WHOLE_ONLY)];
+
+/** Which of `WHOLE_STATES` an event of a part brings. */
+const wholeStatesIn = (part: PartName, event: Fields): string[] =>
+    part === 'info'
+        ? Object.keys(event).map((name) => `info.${name}`)
+        : Object.hasOwn(event, WHOLE_ONLY[part])
+          ? [part]
+          : [];
 
 export const createDeviceStore = () => {
     let state: DeviceState = {};
@@ -85,17 +115,23 @@ export const storeFrom = (info: InfoFields): DeviceStore => {
     return store;
 };
 
-/** How long after a pong the next `ping` goes, in milliseconds. */
+/**
+ * How long after a pong the next `ping` goes, in milliseconds. A socket that has not held yet and
+ * has every field it waits on pings at once instead, so it holds without this wait.
+ */
 export const PING_EVERY = 5000;
-/** How long a socket has from being made, or from each `ping`, before it counts as closed. */
+/**
+ * How long a socket has from being made, or from each `ping`, before it counts as closed, in
+ * milliseconds.
+ */
 export const PONG_DEADLINE = 10_000;
-/** The first wait before the socket opens again, which doubles with each try. */
+/** The first wait before the socket opens again, which doubles with each try, in milliseconds. */
 export const FIRST_WAIT = 1000;
-/** The longest the wait grows to. */
+/** The longest the wait grows to, in milliseconds. */
 export const LONGEST_WAIT = 8000;
 /**
- * How long the socket may be closed before the page says its values may be out of date, so a
- * socket that holds again at its first try says nothing.
+ * How long the socket may be closed before the page says its values may be out of date, in
+ * milliseconds, so a socket that holds again at its first try says nothing.
  */
 export const QUIET = 2000;
 
@@ -146,6 +182,8 @@ export interface PageEvents {
     readonly onVisible: (listener: () => void) => () => void;
     /** The browser lost its network. */
     readonly onOffline: (listener: () => void) => () => void;
+    /** The browser has its network again. */
+    readonly onOnline: (listener: () => void) => () => void;
 }
 
 export interface LiveOptions {
@@ -174,12 +212,15 @@ const eventOf = (data: unknown): { type: string; event: unknown } | undefined =>
 /**
  * Keeps the store current from kvmd's event socket until the signal aborts, and the link with it.
  *
- * A socket holds once every field the sockets before it sent has come on it, and then the `pong`
- * to a `ping` sent after the last of them. One that closes, or that misses its deadline, is opened
- * again after a wait that grows from `FIRST_WAIT` to `LONGEST_WAIT` and goes back to the first once
- * a socket holds, each time `/api/auth/check` says the session still holds. The status line says
- * once that the values may be out of date, `QUIET` after a socket ends with none holding since, and
- * once that they are current, when one holds after that.
+ * The first socket holds at the `pong` to its opening `ping`, since `/api/info` has just filled the
+ * store. A later one holds once every whole state kvmd sends a new socket has come on it, and then
+ * the `pong` to a `ping` sent after the last of them. One that closes, or that misses its deadline,
+ * is opened again after a wait that grows from `FIRST_WAIT` to `LONGEST_WAIT` and goes back to the
+ * first once a socket holds, each time `/api/auth/check` says the session still holds. The network
+ * coming back, or the page becoming visible, cuts a wait short without changing the next one. The
+ * status line says once that the values may be out of date, `QUIET` after a socket ends with none
+ * holding since, and once that they are current, when one holds after that, and says nothing once
+ * the session has ended.
  */
 export const keepLive = (
     client: KvmdClient,
@@ -188,22 +229,38 @@ export const keepLive = (
     signal: AbortSignal
 ) => {
     let wait = FIRST_WAIT;
-    // Every field a socket has sent, which the next one has to send again before it holds.
-    const required = new Set<string>();
+    // Once a socket has ended, each later one waits on every whole state before it holds, since the
+    // store may have missed changes while no socket was open.
+    let reopened = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let waiting = false;
     let quiet: ReturnType<typeof setTimeout> | undefined;
+    const pageStops: (() => void)[] = [];
     signal.addEventListener(
         'abort',
         () => {
             clearTimeout(retry);
             clearTimeout(quiet);
+            for (const stop of pageStops) stop();
         },
         { once: true }
     );
 
     const later = (then: () => void) => {
-        retry = setTimeout(then, wait);
+        waiting = true;
+        retry = setTimeout(() => {
+            waiting = false;
+            then();
+        }, wait);
         wait = Math.min(wait * 2, LONGEST_WAIT);
+    };
+
+    // A wait under way ends at once, and the next wait is the one it would have been.
+    const tryNow = () => {
+        if (!waiting || signal.aborted) return;
+        clearTimeout(retry);
+        waiting = false;
+        attempt();
     };
 
     const open = () => {
@@ -217,7 +274,7 @@ export const keepLive = (
         let held = false;
         let inFlight = false;
         let afterFields = false;
-        const ready = () => [...required].every((unit) => got.has(unit));
+        const ready = () => !reopened || WHOLE_STATES.every((state) => got.has(state));
 
         const ping = () => {
             clearTimeout(next);
@@ -256,7 +313,7 @@ export const keepLive = (
             clearTimeout(deadline);
             socket.close();
             if (signal.aborted) return;
-            for (const unit of got) required.add(unit);
+            reopened = true;
             const now = link.get();
             if (now === 'live' || now === 'opening') {
                 link.set('closed');
@@ -286,7 +343,7 @@ export const keepLive = (
             }
             if (!isPart(read.type) || !isFields(read.event)) return;
             store.apply(read.type, read.event);
-            for (const unit of unitsOf(read.type, read.event)) got.add(unit);
+            for (const state of wholeStatesIn(read.type, read.event)) got.add(state);
             if (!held && !inFlight && opened && ready()) ping();
         });
         signal.addEventListener('abort', end, { once: true });
@@ -303,6 +360,8 @@ export const keepLive = (
         client.check(signal).then(open, (error: unknown) => {
             if (signal.aborted) return;
             if (error instanceof SessionEnded) {
+                // The login opens, so the page says nothing more.
+                clearTimeout(quiet);
                 onSessionEnded();
                 return;
             }
@@ -310,6 +369,7 @@ export const keepLive = (
         });
     };
 
+    if (page) pageStops.push(page.onOnline(tryNow), page.onVisible(tryNow));
     open();
 };
 
@@ -325,5 +385,9 @@ export const browserPage = (): PageEvents => ({
     onOffline: (listener) => {
         window.addEventListener('offline', listener);
         return () => window.removeEventListener('offline', listener);
+    },
+    onOnline: (listener) => {
+        window.addEventListener('online', listener);
+        return () => window.removeEventListener('online', listener);
     },
 });

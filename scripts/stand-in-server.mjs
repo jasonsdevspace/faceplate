@@ -161,7 +161,7 @@ export const standInHandlers = (profile) => {
         return true;
     };
 
-    /** Closes every socket it opened, as kvmd closes its sockets when it stops. */
+    /** Closes every socket it accepted, as kvmd closes its sockets when it stops. */
     const closeSockets = () => {
         for (const client of sockets.clients) client.close();
     };
@@ -177,8 +177,8 @@ export const standInHandlers = (profile) => {
 export const createStandInServer = (profile) => {
     const { handleRequest, handleUpgrade, closeSockets } = standInHandlers(profile);
     const server = createServer((incoming, outgoing) => void handleRequest(incoming, outgoing));
-    // A server that stops closes its sockets too, as kvmd does on a restart, since a socket taken
-    // over by an upgrade no longer holds the server open.
+    // A server that stops closes its sockets too, as kvmd does on a restart, since `close()`
+    // neither ends a socket taken over by an upgrade nor calls back while one is open.
     const close = server.close.bind(server);
     server.close = (callback) => {
         closeSockets();

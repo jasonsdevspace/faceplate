@@ -74,10 +74,10 @@ export const versionOf = (info: unknown): string | undefined =>
     text(field(info, 'system', 'kvmd', 'version'));
 
 /**
- * How long `/api/info`, or `/api/auth/check` before a socket opens again, may take before the page
- * calls the API unreachable, in milliseconds. It
- * comes before the first HTML's reload line at 10 seconds, so a device that takes the connection and
- * never answers shows the failure and Try again, rather than a line that blames the page's script.
+ * How long `/api/info`, and `/api/auth/check` before each new socket, may take before the page
+ * calls the API unreachable, in milliseconds. For `/api/info` it comes before the first HTML's
+ * reload line at 10 seconds, so a device that takes the connection and never answers shows the
+ * failure and Try again, rather than a line that blames the page's script.
  */
 export const INFO_DEADLINE = 8000;
 
@@ -99,7 +99,7 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
     /**
      * Reads one path of the API under `signal` and `INFO_DEADLINE`, and hands back the `result` of
      * its JSON. It throws `SessionEnded` when kvmd refuses the session, and `Unreachable` for
-     * anything else, unless the signal given aborts, which it throws as it is.
+     * anything else, unless the signal given aborts, when it throws the signal's reason.
      */
     const read = async (path: string, signal?: AbortSignal): Promise<unknown> => {
         // A timer of the page's own rather than `AbortSignal.timeout`, so a test's fake clock
@@ -153,16 +153,17 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
     };
 
     /**
-     * Whether kvmd still takes the session, from `/api/auth/check`, which a socket refused at its
-     * upgrade cannot say, since a browser shows that refusal only as a close.
+     * Resolves while kvmd still takes the session, from `/api/auth/check`, and throws
+     * `SessionEnded` once it does not. A socket cannot say so itself, since a browser shows a
+     * refused upgrade only as a close.
      */
     const check = async (signal?: AbortSignal): Promise<void> => {
         await read('auth/check', signal);
     };
 
     /**
-     * Opens kvmd's event socket with `stream=0`, so the page counts as no viewer of the video and
-     * kvmd captures nothing for it.
+     * Opens kvmd's event socket with `stream=0`, so kvmd neither captures the screen for it nor
+     * counts it among the viewers other users see.
      */
     const openEvents = (): KvmdSocket => {
         const url = api('ws');

@@ -88,8 +88,8 @@ const Shown = ({ store }: { readonly store: DeviceStore }) => {
 };
 
 /**
- * The warning that the values may be out of date, up from the moment the status line says so until
- * they are current again. It is not live, since the status line speaks for it.
+ * The warning that the values may be out of date, shown from the moment the status line says so
+ * until they are current again. It is no live region, since the status line speaks for it.
  */
 const OutOfDate = ({ link }: { readonly link: LinkState }) => {
     const now = useSyncExternalStore(link.subscribe, link.get, link.get);

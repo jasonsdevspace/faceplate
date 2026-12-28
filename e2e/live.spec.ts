@@ -1,13 +1,16 @@
 import {
     CURRENT,
     FIRST_WAIT,
+    LOST_TITLE,
     OUT_OF_DATE,
     PING_EVERY,
     PONG_DEADLINE,
     QUIET,
 } from '../src/app/live.ts';
 import {
+    alertOf,
     answerInfo,
+    axeFindings,
     expect,
     expectShown,
     infoBodyOf,
@@ -45,6 +48,9 @@ test.describe('the device kept live', () => {
         await expect(warningOf(page)).toBeVisible();
         await expect.poll(() => saidOf(page)).toEqual([OUT_OF_DATE]);
         await expectShown(page, SHOWN.v4plus);
+        // The status line speaks for the warning, so it is no alert of its own.
+        await expect(alertOf(page).filter({ hasText: LOST_TITLE })).toHaveCount(0);
+        expect(await axeFindings(page)).toEqual([]);
         down = false;
         await expect(warningOf(page)).toBeHidden({ timeout: 10_000 });
         await expect.poll(() => saidOf(page)).toEqual([OUT_OF_DATE, CURRENT]);
@@ -77,7 +83,9 @@ test.describe('the device kept live', () => {
         await expectShown(page, SHOWN.v4plus);
         // The first socket has no fields to wait for, so the pong to its opening ping holds it.
         await expect.poll(() => sockets[0]?.pongs ?? 0).toBe(1);
-        for (let round = 1; round * PING_EVERY <= PONG_DEADLINE + QUIET; round++) {
+        // Rounds until the clock is past PONG_DEADLINE + QUIET, so a deadline an earlier ping left
+        // behind would have ended the socket and said so.
+        for (let round = 1; (round - 1) * PING_EVERY <= PONG_DEADLINE + QUIET; round++) {
             await page.clock.runFor(PING_EVERY);
             await expect.poll(() => sockets[0]?.pongs ?? 0).toBe(1 + round);
         }
@@ -93,7 +101,9 @@ test.describe('the device kept live', () => {
         await page.goto('./');
         await expectShown(page, SHOWN.v2);
         await expect.poll(() => answered.pongs).toBe(1);
-        for (let round = 1; round * PING_EVERY <= PONG_DEADLINE + QUIET; round++) {
+        // Rounds until the clock is past PONG_DEADLINE + QUIET, so a deadline an earlier ping left
+        // behind would have ended the socket and said so.
+        for (let round = 1; (round - 1) * PING_EVERY <= PONG_DEADLINE + QUIET; round++) {
             await page.clock.runFor(PING_EVERY);
             await expect.poll(() => answered.pongs).toBe(1 + round);
         }

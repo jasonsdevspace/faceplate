@@ -25,22 +25,35 @@ change before any screen could read it.
 
 Option A.
 
-- Every event merges into its part to the depth of kvmd's granularity tables, in
+- Every event merges into its part to the depth kvmd sends it at, from the granularity tables in
   `kvmd/apps/kvmd/info/__init__.py`, `kvmd/plugins/hid/__init__.py`,
   `kvmd/plugins/atx/__init__.py`, `kvmd/plugins/msd/__init__.py` and
-  `kvmd/apps/kvmd/streamer/__init__.py`: two levels for `hid` and `msd`, one for the rest. A
-  value below that depth replaces the old one whole. A part's change that reaches a new socket
-  before its whole state is merged, never taken for the whole state.
+  `kvmd/apps/kvmd/streamer/__init__.py`, and from the masks in `kvmd/apps/kvmd/switch/state.py`,
+  which has none: two levels for `hid` and `msd`, one for the rest. A value below that depth
+  replaces the old one whole. A whole state merges like any change, since kvmd adds a new socket to
+  those it sends changes to before it sends the whole states, so a change can come first.
 - The store holds only what kvmd sent. A screen reads a field with the client's `field()`, and no
   screen writes into the store.
-- One store and one link for each page load, owned above every screen. The Device section holds
-  them for now, and they move above the screens once a second screen reads them.
+- One store and one link for each page load. The Device section owns them while it is the only
+  screen that reads them, and they move above the screens when a second screen reads them.
 - Where the socket stands is its own value beside the store, so any screen can show that the
   values may be out of date.
+- The page pings every 5 seconds and counts a socket closed when a pong has not come in 10. It
+  opens one again after 1 second, doubling to 8, and says the values may be out of date only once
+  2 seconds pass with none holding, so a link back at its first try says nothing. The network
+  coming back, or the page becoming visible, cuts a wait short.
+- The first socket holds at the pong to its first ping, since `/api/info` has just filled the
+  store. A later one holds once it has brought what kvmd's socket handler in
+  `kvmd/apps/kvmd/server.py` sends every new socket, each part's whole state and each of `info`'s
+  fields, and then the pong to a ping sent after the last of them. A part's whole state is known by
+  the field only it holds, `enabled` for `hid`, `atx` and `msd`, `features` for `streamer` and
+  `model` for `switch`, so a change that comes first never holds a socket early. `info` is counted
+  by field, since kvmd sends its whole state one field to an event.
 - A kvmd restart ends every session, so the page opens PiKVM's login after one, as the stock UI
-  does. A dropped link keeps the session, and the page opens the socket again.
-- The dashboard's socket opens with `stream=0`, so it is no viewer of the video. The console opens
-  its own socket for the stream.
+  does. A dropped link keeps the session, and the page asks `/api/auth/check` before each new
+  socket, since a browser shows a refused upgrade only as a close.
+- The dashboard's socket opens with `stream=0`, so kvmd neither captures the screen for it nor
+  counts it among the viewers other users see.
 - Values that other users set, such as image and Switch port names, are read with `field()`,
   drawn as text, and put in an address only through `URLSearchParams`.
 
@@ -49,8 +62,14 @@ Option A.
 - A screen reads the device in one place, and a field kvmd adds reaches it with no change here.
 - A field kvmd stops sending in a whole state stays in the store, since nothing in kvmd's events
   says a field was removed.
-- The warning that the values may be out of date sits in the Device section for now, and becomes
-  one notice for the whole page once screens below it add controls.
+- The warning that the values may be out of date sits in the Device section while it is the only
+  screen, and becomes one notice for the whole page once screens below it add controls, so a
+  visitor sees it before acting on a value that may be stale. While it shows, it moves the Device
+  section's values and the theme switch below it down.
+- kvmd sends every part's whole state and every `info` field to each new socket, a device with no
+  Switch and no fan included, so no part stops coming while kvmd stays the same. A kvmd that
+  stopped sending one would leave each later socket short of holding, and the page would say its
+  values may be out of date until it loads again.
 
 ## How it is tested
 
@@ -59,3 +78,7 @@ Option A.
 - `e2e/live.spec.ts` holds a pushed event reaching the screen, the warning and each line said once
   and in order, a socket that holds again saying nothing, the keepalive past its deadline, and the
   login after a kvmd restart.
+- `e2e/layout.spec.ts` holds the page inside its column with the warning shown, at 320 and 1280
+  pixels and one and two times the text size.
+- No screen puts a value other users set in an address yet, so no test holds the
+  `URLSearchParams` rule.
