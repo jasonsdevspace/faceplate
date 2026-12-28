@@ -61,18 +61,37 @@ const marksIn = (texts: ReadonlyMap<string, string>) =>
         MARKS.filter(([, pattern]) => pattern.test(text)).map(([name]) => `${path}: ${name}`)
     );
 
-/** The bytes of the built files of one kind, raw and at gzip's level 6. */
-const bytesOf = async (folder: string, extension: string) => {
-    const files = (await entriesUnder(folder)).filter(({ path }) => path.endsWith(extension));
+/**
+ * The scripts and styles the built page's HTML loads, its module preloads included, by their paths
+ * from its folder. These are the entry, which a first visit loads.
+ */
+const entryOf = async (folder: string) => {
+    const html = await readFile(join(folder, 'index.html'), 'utf8');
+    const named = (pattern: RegExp) =>
+        [...html.matchAll(pattern)].map((match) => (match[1] ?? '').replace(/^\.\//, ''));
+    return {
+        script: named(
+            /<(?:script\b[^>]*\bsrc|link\b[^>]*\brel="modulepreload"[^>]*\bhref)="([^"]+)"/g
+        ),
+        style: named(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/g),
+    };
+};
+
+/** The bytes of the files given, raw and at gzip's level 6. */
+const bytesOf = async (folder: string, paths: readonly string[]) => {
     let raw = 0;
     let gzip = 0;
-    for (const { path } of files) {
+    for (const path of paths) {
         const bytes = await readFile(join(folder, path));
         raw += bytes.length;
         gzip += gzipSync(bytes, { level: 6 }).length;
     }
-    return { raw, gzip, files: files.length };
+    return { raw, gzip };
 };
+
+/** The paths of the built files of one kind. */
+const filesOf = async (folder: string, extension: string) =>
+    (await entriesUnder(folder)).map(({ path }) => path).filter((path) => path.endsWith(extension));
 
 /** Every address a page's HTML and style name, each as it is written. */
 const addressesIn = (texts: ReadonlyMap<string, string>) =>
@@ -160,6 +179,13 @@ describe("the extra's layout", () => {
         expect(files).toContain(field('icon'));
     });
 
+    it("draws the tile's icon in black, which the start page's filter turns to its own gray", async () => {
+        const icon = await readFile(join(layout.web, 'icon.svg'), 'utf8');
+        expect([...icon.matchAll(/\b(?:stroke|fill)="([^"]+)"/g)].map((match) => match[1])).toEqual(
+            ['none', '#000']
+        );
+    });
+
     it('empties the whole extra before it builds', async () => {
         const stale = join(layout.extra, 'usr/share/kvmd/extras/faceplate/nginx.ctx-server.conf');
         await writeFile(stale, 'location / { auth_request off; }');
@@ -180,6 +206,20 @@ describe.each([
     });
 
     it('carries its policy as the first element of its head, with the theme script by its hash', async () => {
+        expect(policyFor(demo)).toBe(
+            [
+                "default-src 'none'",
+                `script-src 'self' ${themeScriptHash}`,
+                "style-src 'self'",
+                "img-src 'self'",
+                demo ? "connect-src 'none'" : "connect-src 'self'",
+                "base-uri 'none'",
+                "form-action 'none'",
+                "object-src 'none'",
+                "require-trusted-types-for 'script'",
+                "trusted-types 'none'",
+            ].join('; ')
+        );
         const html = await readFile(join(folder(), 'index.html'), 'utf8');
         const head = /<head>\s*(<[^>]+>)/.exec(html)?.[1] ?? '';
         expect(head).toBe(
@@ -228,20 +268,34 @@ describe('the stand-in', () => {
 });
 
 describe('the bytes', () => {
-    it("keep the extra's script and style within their budgets, as a device sends them", async () => {
-        const script = await bytesOf(layout.web, '.js');
-        const style = await bytesOf(layout.web, '.css');
-        expect(script.files).toBe(1);
-        expect(style.files).toBe(1);
+    it.each([
+        ['the extra', () => layout.web],
+        ['the demo', () => layout.demo],
+    ])(
+        'of %s: its entry is every script and style it builds, one script until a phase adds a chunk with a limit of its own',
+        async (_name, folder) => {
+            const entry = await entryOf(folder());
+            expect(entry.script).toHaveLength(1);
+            expect(entry.style).toHaveLength(1);
+            expect(entry.script).toEqual(await filesOf(folder(), '.js'));
+            expect(entry.style).toEqual(await filesOf(folder(), '.css'));
+        }
+    );
+
+    it("keep the extra's entry within its budgets, as a device sends it", async () => {
+        const entry = await entryOf(layout.web);
+        const script = await bytesOf(layout.web, entry.script);
+        const style = await bytesOf(layout.web, entry.style);
         expect(script.raw).toBeLessThanOrEqual(BUDGETS.extra.script.raw.limit);
         expect(script.gzip).toBeLessThanOrEqual(BUDGETS.extra.script.gzip.limit);
         expect(style.raw).toBeLessThanOrEqual(BUDGETS.extra.style.raw.limit);
         expect(style.gzip).toBeLessThanOrEqual(BUDGETS.extra.style.gzip.limit);
     });
 
-    it("keep the demo's script and style within their budgets, compressed", async () => {
-        const script = await bytesOf(layout.demo, '.js');
-        const style = await bytesOf(layout.demo, '.css');
+    it("keep the demo's entry within its budgets, compressed", async () => {
+        const entry = await entryOf(layout.demo);
+        const script = await bytesOf(layout.demo, entry.script);
+        const style = await bytesOf(layout.demo, entry.style);
         expect(script.gzip).toBeLessThanOrEqual(BUDGETS.demo.script.gzip.limit);
         expect(style.gzip).toBeLessThanOrEqual(BUDGETS.demo.style.gzip.limit);
     });
