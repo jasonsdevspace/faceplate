@@ -178,16 +178,20 @@ ${device}${THEME}
         `;
 
 test.describe('the tree', () => {
-    test('while loading', async ({ page }) => {
-        const release = await holdInfo(page);
-        await page.goto('./');
-        await expect(page.getByText('Loading the device.', { exact: true })).toBeVisible();
-        await expect(page.locator('body')).toMatchAriaSnapshot(
-            tree(`              - alert
+    test('while loading, in both themes', async ({ page }) => {
+        for (const colorScheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme });
+            const release = await holdInfo(page);
+            await page.goto('./');
+            await expect(page.getByText('Loading the device.', { exact: true })).toBeVisible();
+            await expect(page.locator('body')).toMatchAriaSnapshot(
+                tree(`              - alert
               - paragraph: Loading the device.`)
-        );
-        expect(await axeFindings(page)).toEqual([]);
-        release();
+            );
+            expect(await axeFindings(page)).toEqual([]);
+            release();
+            await page.unroute('**/api/info');
+        }
     });
 
     test('once loaded', async ({ page }) => {
