@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 
 import { browserFloor, themeScriptHash, themeScriptPlugin } from '@jasonsdevspace/design-kit/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin, type UserConfig } from 'vite';
+import type { ReactNode } from 'react';
+import { defineConfig, type Plugin, runnerImport, type UserConfig } from 'vite';
 
 import { PAGE, standInPlugin } from './scripts/stand-in-plugin.mjs';
+import type { KvmdTransport } from './src/app/kvmd.ts';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 
@@ -67,7 +69,71 @@ const policy = (demo: boolean): Plugin => ({
     },
 });
 
-/** The extra's `manifest.yaml`, beside its web folder, after the whole extra was emptied. */
+/** Where the page's HTML holds the frame, inside its root. */
+const FRAME_PLACE = '<!-- page-frame -->';
+
+/**
+ * The transport the frame is rendered with. A render to text runs no effect, so nothing reads the
+ * device through it, and each member says so if one ever does.
+ */
+const FRAME_TRANSPORT: KvmdTransport = {
+    fetch: () => Promise.reject(new Error('The first HTML is rendered with nothing loaded.')),
+    openSocket: () => {
+        throw new Error('The first HTML is rendered with nothing loaded.');
+    },
+    base: new URL('https://frame.invalid/'),
+};
+
+/** Whether a module holds the page's tree, as `src/app/page.tsx` exports it. */
+const holdsTree = (
+    loaded: unknown
+): loaded is { readonly page: (transport: KvmdTransport) => ReactNode } =>
+    typeof loaded === 'object' &&
+    loaded !== null &&
+    'page' in loaded &&
+    typeof loaded.page === 'function';
+
+/**
+ * The page's frame in its first HTML: the tree the entry hydrates, rendered in its loading state,
+ * so a visitor sees the page before its script arrives and React keeps every node it finds. A build
+ * loads the tree through a module runner of its own, and the dev server through its own, so the
+ * demo and every server get the same frame. `renderToString` keeps the text separators hydration
+ * needs.
+ */
+const frame = (): Plugin => {
+    const render = async (loaded: unknown) => {
+        if (!holdsTree(loaded)) throw new Error('src/app/page.tsx exports no page to render.');
+        const { renderToString } = await import('react-dom/server');
+        return renderToString(loaded.page(FRAME_TRANSPORT));
+    };
+    return {
+        name: 'faceplate-frame',
+        transformIndexHtml: {
+            order: 'pre',
+            handler: async (html, { server }) => {
+                const asks = html.split(FRAME_PLACE).length - 1;
+                if (asks !== 1)
+                    throw new Error(`The page needs one place for its frame, ${FRAME_PLACE}.`);
+                const loaded: unknown = server
+                    ? await server.ssrLoadModule('/page.tsx')
+                    : (
+                          await runnerImport(join(ROOT, 'src/app/page.tsx'), {
+                              configFile: false,
+                              logLevel: 'silent',
+                          })
+                      ).module;
+                const drawn = await render(loaded);
+                return html.replace(FRAME_PLACE, () => drawn);
+            },
+        },
+    };
+};
+
+/**
+ * The extra's layout. It empties the whole extra first, and writes the manifest under
+ * `usr/share/kvmd/extras/faceplate/`, while the page goes under
+ * `usr/share/kvmd/web/extras/faceplate/`.
+ */
 const extraLayout = (out: string): Plugin => {
     const layout = layoutUnder(out);
     return {
@@ -117,6 +183,7 @@ export const configFor = ({
         plugins: [
             react(),
             themeScriptPlugin(),
+            frame(),
             policy(demo),
             ...(demo ? [demoEntry()] : command === 'build' ? [extraLayout(out)] : []),
             standInPlugin(),
@@ -125,7 +192,8 @@ export const configFor = ({
             outDir: demo ? layout.demo : layout.web,
             emptyOutDir: true,
             target: browserFloor(),
-            // Every browser at design-kit's floor preloads modules itself, so the polyfill stays out.
+            // Every browser at design-kit's floor preloads modules itself, so the polyfill stays
+            // out.
             modulePreload: { polyfill: false },
         },
         preview: { port: 4173, strictPort: true },

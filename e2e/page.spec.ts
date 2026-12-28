@@ -56,7 +56,19 @@ test.describe('when the API cannot be reached', () => {
     test('shows the failure, keeps it through a second failure, and recovers on Try again', async ({
         page,
     }) => {
-        await page.route('**/api/info', (route) => route.abort());
+        let aborted = 0;
+        let held = false;
+        let release = () => {};
+        await page.route('**/api/info', async (route) => {
+            // The first load fails at once, and the second waits until the test lets it fail.
+            if (aborted > 0)
+                await new Promise<void>((resolve) => {
+                    release = resolve;
+                    held = true;
+                });
+            aborted += 1;
+            await route.abort();
+        });
         await page.goto('./');
         const alert = alertOf(page);
         await expect(alert).toContainText('The PiKVM could not be reached');
@@ -64,13 +76,19 @@ test.describe('when the API cannot be reached', () => {
             'Check that the PiKVM is on and connected to your network.'
         );
         const tryAgain = page.getByRole('button', { name: 'Try again' });
-        // A first-load failure moves no focus.
-        await expect(tryAgain).not.toBeFocused();
+        // A first-load failure moves no focus, so it rests where a page's load leaves it.
+        expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
         const heading = page.getByRole('heading', { name: 'Device' });
 
         await tryAgain.click();
         await expect(heading).toBeFocused();
+        // The callout empties while the load runs, so the failure that comes back is a change.
+        await expect(alert).toHaveText('');
+        await expect.poll(() => held).toBe(true);
+        expect(aborted).toBe(1);
+        release();
         await expect(alert).toContainText('The PiKVM could not be reached');
+        expect(aborted).toBe(2);
         // The failure that came back moved no focus, so the next Tab reaches Try again.
         await expect(heading).toBeFocused();
         await page.keyboard.press('Tab');
@@ -125,8 +143,33 @@ test.describe('when the session has ended', () => {
             await page.route('**/login', (route) =>
                 route.fulfill({ contentType: 'text/html', body: '<title>PiKVM login</title>' })
             );
+            const asked = page.waitForRequest('**/api/info');
             await page.goto('./');
+            await asked;
             await expect(page).toHaveURL('http://localhost:4173/login');
+        });
+
+        test(`leaves no entry for Back that only redirects, on a ${status}`, async ({ page }) => {
+            let answer = () => {};
+            const answered = new Promise<void>((resolve) => {
+                answer = resolve;
+            });
+            await page.route('**/api/info', async (route) => {
+                await answered;
+                await route.fulfill({
+                    status,
+                    contentType: 'application/json',
+                    body: '{"ok":false}',
+                });
+            });
+            await page.route('**/login', (route) =>
+                route.fulfill({ contentType: 'text/html', body: '<title>PiKVM login</title>' })
+            );
+            await page.goto('./');
+            const entries = await page.evaluate(() => history.length);
+            answer();
+            await expect(page).toHaveURL('http://localhost:4173/login');
+            expect(await page.evaluate(() => history.length)).toBe(entries);
         });
     }
 });

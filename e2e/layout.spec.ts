@@ -46,6 +46,9 @@ const overflow = (page: Page) =>
 
 const LONG_HOST = 'pikvm-with-a-host-name-far-longer-than-any-screen-is-wide-in-the-lab';
 
+/** A host name of one label of 40 letters, which has no place to break. */
+const UNBROKEN_HOST = 'pikvmwithahostnameofonelabelandnobreaksx';
+
 test.describe('the fit', () => {
     for (const width of [320, 1280])
         for (const times of [1, 2])
@@ -74,14 +77,27 @@ test.describe('the fit', () => {
                 });
 });
 
+test.describe('a host name with no break in it', () => {
+    for (const times of [1, 2])
+        test(`wraps inside the column at 320 pixels and ${times}x text`, async ({ page }) => {
+            expect(UNBROKEN_HOST).toMatch(/^[a-z]{40}$/);
+            await page.setViewportSize({ width: 320, height: 800 });
+            await answerInfo(page, infoWithHost(UNBROKEN_HOST));
+            await page.goto('./');
+            await textSize(page, times);
+            await expectShown(page, { host: UNBROKEN_HOST, kvmd: SHOWN.v4plus.kvmd });
+            expect(await overflow(page)).toEqual([]);
+        });
+});
+
 test('keeps the theme switch still when the list arrives', async ({ page }) => {
     const release = await holdInfo(page);
     await page.goto('./');
     // The group draws no box of its own, so the switch is placed by its first choice.
     const theme = page.getByRole('radio', { name: 'System' });
     await expect(theme).toBeVisible();
-    // The loading line shows once the wait outlasts --dk-wait.
-    await expect(page.getByText('Loading the device.', { exact: true })).toBeVisible();
+    // The first HTML's waiting line shows once the wait outlasts --dk-wait.
+    await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
     const before = (await theme.boundingBox())?.y;
     expect(before).toBeGreaterThan(0);
     release();
@@ -109,7 +125,8 @@ test('keeps the switch still and fits at 320 pixels and twice the text under WCA
     await textSize(page, 2);
     await textSpacing(page);
     const theme = page.getByRole('radio', { name: 'System' });
-    await expect(page.getByText('Loading the device.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
+    await expect(theme).toBeVisible();
     const before = (await theme.boundingBox())?.y;
     expect(before).toBeGreaterThan(0);
     expect(await overflow(page)).toEqual([]);
@@ -125,6 +142,8 @@ test('takes the keyboard from the skip link to main, Try again and the theme gro
     await page.route('**/api/info', (route) => route.abort());
     await page.goto('./');
     await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+    // The switch's choices show a frame or two after it is attached.
+    await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
     const reached: string[] = [];
     for (let at = 0; at < 4; at += 1) {
         await page.keyboard.press('Tab');
@@ -146,6 +165,8 @@ test('takes the keyboard from the skip link to main and the theme group once loa
 }) => {
     await page.goto('./');
     await expectShown(page, SHOWN.v4plus);
+    // The switch's choices show a frame or two after it is attached.
+    await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
     await page.keyboard.press('Enter');
@@ -162,7 +183,7 @@ const THEME = `
               - radio "Light"
               - text: Light
               - radio "Dark"
-              - text: Dark Your choice is saved for every page of this site.`;
+              - text: Dark Your choice is saved in this browser.`;
 
 /** The page's tree, with the device's section as given, each line at the region's depth. */
 const tree = (device: string) => `
@@ -172,7 +193,9 @@ const tree = (device: string) => `
           - banner:
             - heading "Faceplate" [level=1]
           - main:
+            - /children: equal
             - region "Device":
+              - /children: equal
               - heading "Device" [level=2]
 ${device}${THEME}
         `;
@@ -183,10 +206,12 @@ test.describe('the tree', () => {
             await page.emulateMedia({ colorScheme });
             const release = await holdInfo(page);
             await page.goto('./');
-            await expect(page.getByText('Loading the device.', { exact: true })).toBeVisible();
+            await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
             await expect(page.locator('body')).toMatchAriaSnapshot(
                 tree(`              - alert
-              - paragraph: Loading the device.`)
+              - status:
+                - paragraph: Loading Faceplate.
+              - status`)
             );
             expect(await axeFindings(page)).toEqual([]);
             release();

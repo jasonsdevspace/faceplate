@@ -4,17 +4,19 @@
  * The first HTML's reload line waits longer than its waiting line, by the `--dk-wait` design-kit
  * names for a later waiting status, so it shows only once the script is plainly slow or blocked.
  */
-.stalled {
+:where(.stalled) {
     --dk-wait: 10s;
 }
 
 /*
  * A busy part that keeps its room: its loading line stands over the room copy of what is coming, in
  * one grid cell, so the part is as tall while it waits as once its content draws, and nothing after
- * it moves. The copy draws no box of its own, so its pieces take the cell themselves.
+ * it moves. The copy draws no box of its own, so its pieces take the cell themselves. The one
+ * column may shrink below its longest word, so a host name with no break in it still wraps.
  */
 :where(.fp-kept-room) {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 :where(.fp-kept-room) > :where(*),

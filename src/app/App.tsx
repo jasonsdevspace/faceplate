@@ -32,7 +32,7 @@ interface Props {
     readonly openLogin: () => void;
 }
 
-/** The two facts the skeleton shows, as a description list. */
+/** The two facts the Device section shows, as a description list. */
 const Terms = ({ info }: { readonly info: DeviceInfo }) => (
     <dl className="dk-terms">
         <div>
@@ -48,6 +48,24 @@ const Terms = ({ info }: { readonly info: DeviceInfo }) => (
 
 /** A value one line tall, so the copy of the list keeps the room the list takes. */
 const ROOM: DeviceInfo = { host: '\u00a0', kvmd: '\u00a0' };
+
+/**
+ * The page's own waiting line, and its reload line once the script is plainly slow or blocked. The
+ * first HTML draws them before the script arrives, and the first load keeps them, the same nodes,
+ * until the list or the failure draws, so hydration never swaps them for a line that waits again.
+ */
+const PageWaiting = () => (
+    <div>
+        <div className="dk-waiting" role="status">
+            <p className="dk-loading">Loading Faceplate.</p>
+        </div>
+        <div className="dk-waiting stalled" role="status">
+            <p className="dk-loading">
+                Faceplate is taking longer than it should to load. Reload the page to try again.
+            </p>
+        </div>
+    </div>
+);
 
 const Device = ({ client, openLogin }: Props) => {
     const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
@@ -104,6 +122,7 @@ const Device = ({ client, openLogin }: Props) => {
     };
 
     const failed = loaded.state === 'failed';
+    const waiting = loaded.state === 'loading';
     return (
         <section aria-labelledby={heading}>
             <h2 id={heading} tabIndex={-1}>
@@ -117,17 +136,25 @@ const Device = ({ client, openLogin }: Props) => {
             >
                 {failed ? <p>Check that the PiKVM is on and connected to your network.</p> : null}
             </Callout>
-            <div className="fp-kept-room" aria-busy={loaded.state === 'loading'}>
-                {loaded.state === 'loading' ? (
-                    <>
-                        <p className="dk-loading">Loading the device.</p>
-                        <div className="dk-room-copy" aria-hidden="true" inert>
-                            <Terms info={ROOM} />
-                        </div>
-                    </>
+            {/*
+             * On the first load the waiting statuses are the busy signal, and design-kit keeps a
+             * status out of a busy part, so the room is busy only while Try again loads.
+             */}
+            <div className="fp-kept-room" aria-busy={waiting && attempt > 0 ? true : undefined}>
+                {waiting && attempt === 0 ? <PageWaiting /> : null}
+                {waiting && attempt > 0 ? <p className="dk-loading">Loading the device.</p> : null}
+                {waiting ? (
+                    <div className="dk-room-copy" aria-hidden="true" inert>
+                        <Terms info={ROOM} />
+                    </div>
                 ) : null}
                 {loaded.state === 'loaded' ? <Terms info={loaded.info} /> : null}
             </div>
+            <noscript>
+                <p className="dk-muted">
+                    Faceplate needs JavaScript. Turn it on in this browser and reload the page.
+                </p>
+            </noscript>
         </section>
     );
 };
@@ -146,7 +173,11 @@ export const App = (props: Props) => {
                 <main id="main-content" tabIndex={0} className="dk-app-body">
                     <Device {...props} />
                     <div ref={theme}>
-                        <ThemeSwitch />
+                        <ThemeSwitch
+                            waits
+                            noscript=""
+                            note="Your choice is saved in this browser."
+                        />
                     </div>
                 </main>
             </div>

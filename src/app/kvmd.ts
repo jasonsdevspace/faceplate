@@ -22,7 +22,7 @@ export interface KvmdTransport {
     readonly base: URL;
 }
 
-/** What the skeleton shows of the device. */
+/** What the Device section shows of the device. */
 export interface DeviceInfo {
     /** The device's host name, `node.host`, as kvmd's own pages show it. */
     readonly host: string;
@@ -57,7 +57,7 @@ const text = (value: unknown): string | undefined =>
 
 /**
  * The host name, `node.host`, which kvmd's own pages show. `meta.server.host` can differ from it,
- * and is never read in its place, so no later event can change the name shown.
+ * and is never read in its place, so the name shown never swaps between the two as events arrive.
  */
 const hostOf = (info: unknown): string | undefined => text(field(info, 'node', 'host'));
 
