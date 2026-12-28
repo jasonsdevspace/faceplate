@@ -9,9 +9,11 @@ import {
     expectShown,
     infoWithHost,
     NOTICE,
+    relaySocket,
     SHOWN,
     switchReady,
     test,
+    warningOf,
 } from './support.ts';
 
 /** Holds `/api/info` back until released, so a test sees the page while it loads. */
@@ -78,6 +80,24 @@ test.describe('the fit', () => {
                     await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
                     expect(await overflow(page)).toEqual([]);
                 });
+});
+
+test.describe('the fit with the warning shown', () => {
+    for (const width of [320, 1280])
+        for (const times of [1, 2])
+            test(`${width} pixels, ${times}x text`, async ({ page }) => {
+                await page.setViewportSize({ width, height: 800 });
+                let down = false;
+                const sockets = await relaySocket(page, () => down);
+                await page.goto('./');
+                await textSize(page, times);
+                await expectShown(page, SHOWN.v4plus);
+                down = true;
+                await expect.poll(() => sockets.length).toBe(1);
+                await sockets[0]?.route.close();
+                await expect(warningOf(page)).toBeVisible();
+                expect(await overflow(page)).toEqual([]);
+            });
 });
 
 test.describe('a host name with no break in it', () => {

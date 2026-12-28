@@ -27,3 +27,7 @@ costs, and what holds it.
 9. [The first HTML is rendered from the page at build
    time](0009-the-first-html-is-rendered-from-the-page.md): the frame rendered from the tree the
    entry hydrates, over a frame written by hand.
+10. [The device's state is one store kept by kvmd's event
+    socket](0010-the-devices-state-is-one-store-kept-by-the-event-socket.md): one store filled by
+    `/api/info` and the socket's events, over reads on a timer in each screen and a typed model of
+    each part.

@@ -51,6 +51,8 @@ The decisions that had a real alternative, with the options rejected and what ea
    Policy](docs/decisions/0008-the-page-carries-its-own-content-security-policy.md)
 9. [The first HTML is rendered from the page at build
    time](docs/decisions/0009-the-first-html-is-rendered-from-the-page.md)
+10. [The device's state is one store kept by kvmd's event
+    socket](docs/decisions/0010-the-devices-state-is-one-store-kept-by-the-event-socket.md)
 
 Each piece Faceplate builds because design-kit has none that fits has an entry in [the
 ledger](docs/design-kit-gaps.md).

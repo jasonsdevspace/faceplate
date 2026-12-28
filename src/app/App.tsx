@@ -8,9 +8,19 @@ import {
     useFocusAfterDraw,
     useStatus,
 } from '@jasonsdevspace/design-kit/react';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
-import { type DeviceInfo, type KvmdClient, SessionEnded } from './kvmd.ts';
+import { type DeviceInfo, hostOf, type KvmdClient, SessionEnded, versionOf } from './kvmd.ts';
+import {
+    browserPage,
+    createLink,
+    type DeviceStore,
+    keepLive,
+    type LinkState,
+    LOST_TEXT,
+    LOST_TITLE,
+    storeFrom,
+} from './live.ts';
 
 /**
  * How long a failure waits after the callout empties, so a failure that comes back at once is
@@ -28,7 +38,7 @@ const WAIT = 400;
 type Loaded =
     | { readonly state: 'loading'; readonly again: boolean }
     | { readonly state: 'failed' }
-    | { readonly state: 'loaded'; readonly info: DeviceInfo };
+    | { readonly state: 'loaded'; readonly store: DeviceStore; readonly link: LinkState };
 
 interface Props {
     readonly client: KvmdClient;
@@ -71,6 +81,25 @@ const PageWaiting = () => (
     </div>
 );
 
+/** The two facts the Device section shows, read from the store. */
+const Shown = ({ store }: { readonly store: DeviceStore }) => {
+    const { info } = useSyncExternalStore(store.subscribe, store.get, store.get);
+    return <Terms info={{ host: hostOf(info) ?? '', kvmd: versionOf(info) ?? '' }} />;
+};
+
+/**
+ * The warning that the values may be out of date, shown from the moment the status line says so
+ * until they are current again. It is no live region, since the status line speaks for it.
+ */
+const OutOfDate = ({ link }: { readonly link: LinkState }) => {
+    const now = useSyncExternalStore(link.subscribe, link.get, link.get);
+    return now === 'stale' ? (
+        <Callout tone="warning" title={LOST_TITLE}>
+            <p>{LOST_TEXT}</p>
+        </Callout>
+    ) : null;
+};
+
 const Device = ({ client, openLogin }: Props) => {
     const [loaded, setLoaded] = useState<Loaded>({ state: 'loading', again: false });
     // Each press of Try again counts, and starts the load again.
@@ -100,16 +129,17 @@ const Device = ({ client, openLogin }: Props) => {
             (info) => {
                 if (signal.aborted) return;
                 loading.current = false;
-                setLoaded({ state: 'loaded', info });
+                const store = storeFrom(info);
+                const link = createLink();
+                setLoaded({ state: 'loaded', store, link });
                 if (retrying.current) say('Device loaded.');
                 retrying.current = false;
-                client.watchInfo((part) => {
-                    setLoaded((now) =>
-                        now.state === 'loaded'
-                            ? { state: 'loaded', info: { ...now.info, ...part } }
-                            : now
-                    );
-                }, signal);
+                keepLive(
+                    client,
+                    { store, link },
+                    { say, onSessionEnded: openLogin, page: browserPage() },
+                    signal
+                );
             },
             (error: unknown) => {
                 if (signal.aborted) return;
@@ -150,6 +180,7 @@ const Device = ({ client, openLogin }: Props) => {
             >
                 {failed ? <p>Check that the PiKVM is on and connected to your network.</p> : null}
             </Callout>
+            {loaded.state === 'loaded' ? <OutOfDate link={loaded.link} /> : null}
             {/*
              * On the first load the waiting statuses are the busy signal, and design-kit keeps a
              * status out of a busy part, so the room is busy only while a later load runs.
@@ -162,7 +193,7 @@ const Device = ({ client, openLogin }: Props) => {
                         <Terms info={ROOM} />
                     </div>
                 ) : null}
-                {loaded.state === 'loaded' ? <Terms info={loaded.info} /> : null}
+                {loaded.state === 'loaded' ? <Shown store={loaded.store} /> : null}
             </div>
             <noscript>
                 <p className="dk-muted">
