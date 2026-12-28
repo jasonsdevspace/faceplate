@@ -143,13 +143,7 @@ const textSpacing = (page: Page) =>
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     });
 
-/*
- * Under WCAG text spacing the first load is held to its fit alone. design-kit's later waiting line
- * keeps its room while it is hidden, so the first HTML's two waiting lines outgrow the list there,
- * and the switch moves up when the list arrives until design-kit holds that room otherwise. A load
- * after Try again shows one loading line, which the room holds, so its stillness is checked.
- */
-test('fits at 320 pixels and twice the text under WCAG text spacing on the first load', async ({
+test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing, on the first load', async ({
     page,
 }) => {
     await page.setViewportSize({ width: 320, height: 800 });
@@ -157,11 +151,15 @@ test('fits at 320 pixels and twice the text under WCAG text spacing on the first
     await page.goto('./');
     await textSize(page, 2);
     await textSpacing(page);
+    const theme = page.getByRole('radio', { name: 'System' });
     await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
-    await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
+    await expect(theme).toBeVisible();
+    const before = (await theme.boundingBox())?.y;
+    expect(before).toBeGreaterThan(0);
     expect(await overflow(page)).toEqual([]);
     release();
     await expectShown(page, SHOWN.v4plus);
+    expect((await theme.boundingBox())?.y).toBe(before);
     expect(await overflow(page)).toEqual([]);
 });
 
@@ -179,7 +177,7 @@ test('keeps the switch still and fits at 320 pixels and twice the text under WCA
     await page.getByRole('button', { name: 'Try again' }).click();
     const theme = page.getByRole('radio', { name: 'System' });
     await expect(
-        page.locator('.fp-kept-room').getByText('Loading the device.', { exact: true })
+        page.locator('.dk-room').getByText('Loading the device.', { exact: true })
     ).toBeVisible();
     await expect(theme).toBeVisible();
     const before = (await theme.boundingBox())?.y;

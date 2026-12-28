@@ -335,7 +335,7 @@ test.describe('the demo, switching devices', () => {
         await switchReady(page);
         await page.evaluate(() => document.dispatchEvent(new Event('hold-answers')));
         await page.getByRole('radio', { name: NOTICE.v2 }).check();
-        const room = page.locator('.fp-kept-room');
+        const room = page.locator('.dk-room');
         // The loading line shows once the wait outlasts `--dk-wait`.
         await expect(room.getByText('Loading the device.', { exact: true })).toBeVisible();
         await expect(room).toHaveAttribute('aria-busy', 'true');

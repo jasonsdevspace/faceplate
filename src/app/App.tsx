@@ -69,7 +69,7 @@ const ROOM: DeviceInfo = { host: '\u00a0', kvmd: '\u00a0' };
  * until the list or the failure draws, so hydration never swaps them for a line that waits again.
  */
 const PageWaiting = () => (
-    <div>
+    <>
         <div className="dk-waiting" role="status">
             <p className="dk-loading">Loading Faceplate.</p>
         </div>
@@ -78,7 +78,7 @@ const PageWaiting = () => (
                 Faceplate is taking longer than it should to load. Reload the page to try again.
             </p>
         </div>
-    </div>
+    </>
 );
 
 /** The two facts the Device section shows, read from the store. */
@@ -185,14 +185,14 @@ const Device = ({ client, openLogin }: Props) => {
              * On the first load the waiting statuses are the busy signal, and design-kit keeps a
              * status out of a busy part, so the room is busy only while a later load runs.
              */}
-            <div className="fp-kept-room" aria-busy={waiting && !first ? true : undefined}>
-                {first ? <PageWaiting /> : null}
-                {waiting && !first ? <p className="dk-loading">Loading the device.</p> : null}
+            <div className="dk-room" aria-busy={waiting && !first ? true : undefined}>
                 {waiting ? (
                     <div className="dk-room-copy" aria-hidden="true" inert>
                         <Terms info={ROOM} />
                     </div>
                 ) : null}
+                {first ? <PageWaiting /> : null}
+                {waiting && !first ? <p className="dk-loading">Loading the device.</p> : null}
                 {loaded.state === 'loaded' ? <Shown store={loaded.store} /> : null}
             </div>
             <noscript>

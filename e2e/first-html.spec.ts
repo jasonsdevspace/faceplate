@@ -94,7 +94,7 @@ const FRAME = {
     bar: '.dk-app-bar',
     title: 'h1',
     heading: 'section > h2',
-    room: '.fp-kept-room',
+    room: '.dk-room',
     theme: '.dk-theme-switch',
 } as const;
 
