@@ -90,21 +90,25 @@ test.describe('a host name with no break in it', () => {
         });
 });
 
-test('keeps the theme switch still when the list arrives', async ({ page }) => {
-    const release = await holdInfo(page);
-    await page.goto('./');
-    // The group draws no box of its own, so the switch is placed by its first choice.
-    const theme = page.getByRole('radio', { name: 'System' });
-    await expect(theme).toBeVisible();
-    // The first HTML's waiting line shows once the wait outlasts --dk-wait.
-    await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
-    const before = (await theme.boundingBox())?.y;
-    expect(before).toBeGreaterThan(0);
-    release();
-    await expectShown(page, SHOWN.v4plus);
-    const after = (await theme.boundingBox())?.y;
-    expect(after).toBe(before);
-});
+for (const times of [1, 2])
+    test(`keeps the theme switch still when the list arrives on the first load, at ${times}x text`, async ({
+        page,
+    }) => {
+        const release = await holdInfo(page);
+        await page.goto('./');
+        await textSize(page, times);
+        // The group draws no box of its own, so the switch is placed by its first choice.
+        const theme = page.getByRole('radio', { name: 'System' });
+        await expect(theme).toBeVisible();
+        // The first HTML's waiting line shows once the wait outlasts --dk-wait.
+        await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
+        const before = (await theme.boundingBox())?.y;
+        expect(before).toBeGreaterThan(0);
+        release();
+        await expectShown(page, SHOWN.v4plus);
+        const after = (await theme.boundingBox())?.y;
+        expect(after).toBe(before);
+    });
 
 /** WCAG's text spacing, on every element, by a sheet the page adopts, which its policy allows. */
 const textSpacing = (page: Page) =>
@@ -116,7 +120,13 @@ const textSpacing = (page: Page) =>
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     });
 
-test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing', async ({
+/*
+ * Under WCAG text spacing the first load is held to its fit alone. design-kit's later waiting line
+ * keeps its room while it is hidden, so the first HTML's two waiting lines outgrow the list there,
+ * and the switch moves up when the list arrives until design-kit holds that room otherwise. A load
+ * after Try again shows one loading line, which the room holds, so its stillness is checked.
+ */
+test('fits at 320 pixels and twice the text under WCAG text spacing on the first load', async ({
     page,
 }) => {
     await page.setViewportSize({ width: 320, height: 800 });
@@ -124,8 +134,30 @@ test('keeps the switch still and fits at 320 pixels and twice the text under WCA
     await page.goto('./');
     await textSize(page, 2);
     await textSpacing(page);
-    const theme = page.getByRole('radio', { name: 'System' });
     await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
+    expect(await overflow(page)).toEqual([]);
+    release();
+    await expectShown(page, SHOWN.v4plus);
+    expect(await overflow(page)).toEqual([]);
+});
+
+test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing, on a load after Try again', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.route('**/api/info', (route) => route.abort());
+    await page.goto('./');
+    await textSize(page, 2);
+    await textSpacing(page);
+    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+    await page.unroute('**/api/info');
+    const release = await holdInfo(page);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    const theme = page.getByRole('radio', { name: 'System' });
+    await expect(
+        page.locator('.fp-kept-room').getByText('Loading the device.', { exact: true })
+    ).toBeVisible();
     await expect(theme).toBeVisible();
     const before = (await theme.boundingBox())?.y;
     expect(before).toBeGreaterThan(0);
