@@ -20,9 +20,9 @@ the device's own API. The demo runs the dashboard in your browser on data record
 
 Faceplate is not affiliated with or endorsed by the PiKVM project.
 
-<p><a href="https://jasonsdevspace.com/faceplate/"><picture>
-<source media="(prefers-color-scheme: dark)" srcset=".github/readme/overview-dark.png">
-<img src=".github/readme/overview-light.png" alt="Faceplate's overview in the demo, showing a PiKVM V4 Plus's model, board, host name, software version, uptime and health under a notice that the data is recorded, with tabs for the overview and the Computers screen" width="280">
+<p><a href="https://jasonsdevspace.com/faceplate/computers.html"><picture>
+<source media="(prefers-color-scheme: dark)" srcset=".github/readme/computers-dark.png">
+<img src=".github/readme/computers-light.png" alt="Faceplate's Computers screen in the demo, listing the four ports of a PiKVM Switch with the one in use marked and a Use button on each of the others, under a notice that the data is recorded" width="280">
 </picture></a></p>
 
 ## Why I built it
@@ -74,25 +74,29 @@ not checked.
 
 ## The gotchas, and the test behind each
 
-- The first HTML is rendered from the same tree the script takes over, so hydration keeps every
-  node it drew. Tested in [`first-html.spec.ts`](e2e/first-html.spec.ts).
+- The first HTML is rendered at build time from the same tree the script takes over, so the script
+  keeps every node the first HTML drew. Tested in [`first-html.spec.ts`](e2e/first-html.spec.ts).
 - Nothing on the page moves as each value arrives, at 320 pixels and a wide screen, at twice the
   text size and under WCAG text spacing, on both recorded devices. Tested in
   [`layout.spec.ts`](e2e/layout.spec.ts).
 - The page keeps its values from kvmd's event socket, opens it with no video stream, and tries again
   on a growing wait once it drops. Tested in [`live.test.ts`](src/app/tests/live.test.ts) and
   [`live.spec.ts`](e2e/live.spec.ts).
-- A drive light kvmd flickers many times a second reads On for a second after it goes out, so its
-  word changes at most about once a second. Tested in [`overview.spec.ts`](e2e/overview.spec.ts).
+- A drive light kvmd flickers many times a second reads On until a second after it last goes out,
+  so a busy drive reads On rather than a blur of words. Tested in
+  [`overview.spec.ts`](e2e/overview.spec.ts) and [`computers.spec.ts`](e2e/computers.spec.ts).
 - A switch of ports waits for the Switch to report the change, keeps focus on the button pressed and
   says the port in use once. Tested in [`computers.spec.ts`](e2e/computers.spec.ts).
 - A device older than the floor is marked and never refused, and the floor is written once. Tested
-  in [`floor.spec.ts`](e2e/floor.spec.ts) and [`floor.test.ts`](scripts/floor.test.ts).
-- The stand-in never reaches the extra, and the demo reaches nothing over the network. Tested in
-  [`build-output.test.ts`](scripts/build-output.test.ts) and [`page.spec.ts`](e2e/page.spec.ts).
+  in [`floor.spec.ts`](e2e/floor.spec.ts), [`floor.test.ts`](scripts/floor.test.ts) and
+  [`floor-file.test.ts`](src/app/tests/floor-file.test.ts).
+- The stand-in never reaches the extra, and the demo's policy allows it no connection, so it asks
+  no API for anything. Tested in [`build-output.test.ts`](scripts/build-output.test.ts) and
+  [`page.spec.ts`](e2e/page.spec.ts).
 - No recorded answer holds one of the test devices' real values. Tested in
-  [`real-values-match.test.ts`](scripts/real-values-match.test.ts), and run against the list by
-  `npm run test:real-values`.
+  [`real-values.test.mjs`](scripts/real-values.test.mjs), which `npm run test:real-values` runs
+  against a list kept outside the repository, and its matcher in
+  [`real-values-match.test.ts`](scripts/real-values-match.test.ts).
 
 ## Decisions
 
@@ -122,9 +126,6 @@ The decisions that had a real alternative, with the options rejected and what ea
 12. [Each screen is a file of its own in the extra's
     folder](docs/decisions/0012-each-screen-is-a-file-of-its-own-in-the-extras-folder.md)
 
-Each piece Faceplate builds because design-kit has none that fits has an entry in [the
-ledger](docs/design-kit-gaps.md).
-
 ## Dev setup
 
 How to contribute is in [CONTRIBUTING.md](.github/CONTRIBUTING.md), and how to report a security
@@ -152,8 +153,9 @@ formatting, a prose check, a check that everything names the Node version in `.n
 npm runs no install scripts or fetches a package from git or an address, the tests, which hold the
 workflows to the rules every workflow follows, the stand-in to kvmd's answers and the built extra to
 its layout and budgets, the README and the security policy to the kvmd floor, and then the build.
-CI's other jobs run `npm run e2e` and `npm run lighthouse`. A push to main runs every one of CI's
-jobs through the deploy workflow, which publishes the demo to GitHub Pages once they all pass.
+CI's other jobs run `npm run e2e`, `npm run lighthouse` and the real-values check. A push to main
+runs every one of CI's jobs through the deploy workflow, which publishes the demo to GitHub Pages
+once they all pass.
 
 ### The page
 
@@ -187,8 +189,8 @@ one with no recording answers 501. The stand-in takes the login `admin` and `adm
 values. It reads the list from `STAND_IN_REAL_VALUES`, one value a line, or from the file
 `STAND_IN_REAL_VALUES_FILE` names, which has to sit outside the repository. It runs apart from
 `npm run verify`, so the checks need no list, and it needs nothing installed. Whenever a pushed
-commit changes the stand-in, the push hook runs it, and checks each file under `src/stand-in/` that
-each pushed commit changes, as that commit holds it.
+commit changes the stand-in, the push hook runs it, after checking each file under `src/stand-in/`
+that each pushed commit changes, as that commit holds it.
 
 ## Project layout
 
@@ -203,7 +205,7 @@ each pushed commit changes, as that commit holds it.
 - `kvmd-floor.txt` names the lowest supported kvmd, which the page and the floor test read.
 - `.github/` holds the workflows, Dependabot's settings, the security policy, the contributing
   guide, the templates for issues and pull requests, and in `readme/` this README's mark, drawn from
-  the extra's icon, and its picture of the overview, taken from the demo.
+  the extra's icon, and its picture of the Computers screen, taken from the demo.
 - `docs/decisions/` holds the decision records.
 - `docs/design-kit-gaps.md` is the ledger of pieces design-kit lacks.
 
