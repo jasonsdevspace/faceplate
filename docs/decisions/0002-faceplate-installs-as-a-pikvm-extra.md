@@ -62,3 +62,7 @@ a route kvmd's own does not give.
       whose tile would not show or would open nothing, or a stale file a build left behind.
     - `e2e/page.spec.ts`, which serves the built extra under `/extras/faceplate/` behind the
       stand-in's login and drives it in a browser.
+- December 29, 2026, with the Computers screen: the extra's web folder holds `computers.html` beside
+  `index.html`, and the chunk `assets/computers-*.js`. kvmd's nginx serves both behind its login
+  with no file of Faceplate's own. A reload of `computers.html` on a device is one of the hand
+  checks before a release, since only a device runs kvmd's nginx.

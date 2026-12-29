@@ -44,6 +44,15 @@ const LIMITS = {
 };
 
 /**
+ * The Computers screen on the V4 Plus, whose Switch reports ports, so its visit loads the entry
+ * and the screen's chunk, and may carry both their limits.
+ */
+const COMPUTERS = {
+    script: BUDGETS.extra.script.raw.limit + BUDGETS.computers.script.raw.limit,
+    style: BUDGETS.extra.style.raw.limit,
+};
+
+/**
  * The first node a report's details name, by its selector and its markup.
  *
  * @param {unknown} value
@@ -215,8 +224,9 @@ const run = async (way, url, categories) => {
  *
  * @param {Way} way
  * @param {string} url
+ * @param {{ readonly script: number, readonly style: number }} limits
  */
-const audit = async (way, url) => {
+const audit = async (way, url, limits = LIMITS[way]) => {
     const { accessibility, findings } = await run(way, url, ['accessibility']);
     const detail = findings.length > 0 ? ` (${findings.join(', ')})` : '';
     console.log(`${url}: accessibility ${Math.round(accessibility * 100)}${detail}`);
@@ -238,8 +248,8 @@ const audit = async (way, url) => {
     );
     const misses = [
         ...timingMisses(judged),
-        ...(judged.script > LIMITS[way].script ? [`script ${judged.script} bytes`] : []),
-        ...(judged.style > LIMITS[way].style ? [`style ${judged.style} bytes`] : []),
+        ...(judged.script > limits.script ? [`script ${judged.script} bytes`] : []),
+        ...(judged.style > limits.style ? [`style ${judged.style} bytes`] : []),
     ];
     if (misses.length > 0) failures.push(`${url} ${misses.join(', ')}`);
 };
@@ -248,6 +258,7 @@ try {
     for (const { way, url } of servers) {
         try {
             await audit(way, url);
+            if (way === 'pikvm') await audit(way, `${url}computers.html`, COMPUTERS);
         } catch (error) {
             failures.push(error instanceof Error ? error.message : String(error));
         }

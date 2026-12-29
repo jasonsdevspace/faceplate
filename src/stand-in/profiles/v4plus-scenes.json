@@ -1,0 +1,800 @@
+[
+    {
+        "name": "to an empty port",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=1"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 0
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 17,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 1,
+                        "active_id": "2",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 69,
+                "event_type": "hid",
+                "event": {
+                    "enabled": true,
+                    "online": true,
+                    "busy": false,
+                    "connected": null,
+                    "jiggler": {
+                        "active": false,
+                        "enabled": true,
+                        "interval": 60
+                    },
+                    "keyboard": {
+                        "online": true,
+                        "leds": {
+                            "caps": false,
+                            "num": false,
+                            "scroll": false
+                        },
+                        "outputs": {
+                            "active": "",
+                            "available": []
+                        }
+                    },
+                    "mouse": {
+                        "online": false,
+                        "absolute": true,
+                        "outputs": {
+                            "active": "usb",
+                            "available": ["usb", "usb_rel"]
+                        }
+                    }
+                }
+            },
+            {
+                "at": 72,
+                "event_type": "hid",
+                "event": {
+                    "enabled": true,
+                    "online": true,
+                    "busy": false,
+                    "connected": null,
+                    "jiggler": {
+                        "active": false,
+                        "enabled": true,
+                        "interval": 60
+                    },
+                    "keyboard": {
+                        "online": false,
+                        "leds": {
+                            "caps": false,
+                            "num": false,
+                            "scroll": false
+                        },
+                        "outputs": {
+                            "active": "",
+                            "available": []
+                        }
+                    },
+                    "mouse": {
+                        "online": false,
+                        "absolute": true,
+                        "outputs": {
+                            "active": "usb",
+                            "available": ["usb", "usb_rel"]
+                        }
+                    }
+                }
+            },
+            {
+                "at": 197,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 1,
+                        "active_id": "2",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "to the port with a computer on",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=0"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 1
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 19,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 0,
+                        "active_id": "1",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 200,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 0,
+                        "active_id": "1",
+                        "synced": true
+                    }
+                }
+            },
+            {
+                "at": 697,
+                "event_type": "hid",
+                "event": {
+                    "enabled": true,
+                    "online": true,
+                    "busy": false,
+                    "connected": null,
+                    "jiggler": {
+                        "active": false,
+                        "enabled": true,
+                        "interval": 60
+                    },
+                    "keyboard": {
+                        "online": false,
+                        "leds": {
+                            "caps": false,
+                            "num": true,
+                            "scroll": false
+                        },
+                        "outputs": {
+                            "active": "",
+                            "available": []
+                        }
+                    },
+                    "mouse": {
+                        "online": false,
+                        "absolute": true,
+                        "outputs": {
+                            "active": "usb",
+                            "available": ["usb", "usb_rel"]
+                        }
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "to the port already active",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=0"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 0
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": []
+    },
+    {
+        "name": "from port 1 to port 3",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=2"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 0
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 12,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 2,
+                        "active_id": "3",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 192,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 2,
+                        "active_id": "3",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 3 to port 2",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=1"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 2
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 21,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 1,
+                        "active_id": "2",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 53,
+                "event_type": "hid",
+                "event": {
+                    "enabled": true,
+                    "online": true,
+                    "busy": false,
+                    "connected": null,
+                    "jiggler": {
+                        "active": false,
+                        "enabled": true,
+                        "interval": 60
+                    },
+                    "keyboard": {
+                        "online": true,
+                        "leds": {
+                            "caps": false,
+                            "num": false,
+                            "scroll": false
+                        },
+                        "outputs": {
+                            "active": "",
+                            "available": []
+                        }
+                    },
+                    "mouse": {
+                        "online": false,
+                        "absolute": true,
+                        "outputs": {
+                            "active": "usb",
+                            "available": ["usb", "usb_rel"]
+                        }
+                    }
+                }
+            },
+            {
+                "at": 58,
+                "event_type": "hid",
+                "event": {
+                    "enabled": true,
+                    "online": true,
+                    "busy": false,
+                    "connected": null,
+                    "jiggler": {
+                        "active": false,
+                        "enabled": true,
+                        "interval": 60
+                    },
+                    "keyboard": {
+                        "online": false,
+                        "leds": {
+                            "caps": false,
+                            "num": false,
+                            "scroll": false
+                        },
+                        "outputs": {
+                            "active": "",
+                            "available": []
+                        }
+                    },
+                    "mouse": {
+                        "online": false,
+                        "absolute": true,
+                        "outputs": {
+                            "active": "usb",
+                            "available": ["usb", "usb_rel"]
+                        }
+                    }
+                }
+            },
+            {
+                "at": 202,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 1,
+                        "active_id": "2",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 2 to port 3",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=2"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 1
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 17,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 2,
+                        "active_id": "3",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 200,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 2,
+                        "active_id": "3",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 3 to port 4",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=3"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 2
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 16,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 3,
+                        "active_id": "4",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 200,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 3,
+                        "active_id": "4",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 4 to port 2",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=1"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 3
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 21,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 1,
+                        "active_id": "2",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 205,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 1,
+                        "active_id": "2",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 2 to port 4",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=3"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 1
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 18,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 3,
+                        "active_id": "4",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 199,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 3,
+                        "active_id": "4",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 4 to port 1",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=0"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 3
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 18,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 0,
+                        "active_id": "1",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 198,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 0,
+                        "active_id": "1",
+                        "synced": true
+                    }
+                }
+            },
+            {
+                "at": 660,
+                "event_type": "hid",
+                "event": {
+                    "enabled": true,
+                    "online": true,
+                    "busy": false,
+                    "connected": null,
+                    "jiggler": {
+                        "active": false,
+                        "enabled": true,
+                        "interval": 60
+                    },
+                    "keyboard": {
+                        "online": false,
+                        "leds": {
+                            "caps": false,
+                            "num": true,
+                            "scroll": false
+                        },
+                        "outputs": {
+                            "active": "",
+                            "available": []
+                        }
+                    },
+                    "mouse": {
+                        "online": false,
+                        "absolute": true,
+                        "outputs": {
+                            "active": "usb",
+                            "available": ["usb", "usb_rel"]
+                        }
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 1 to port 4",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=3"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 0
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 10,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 3,
+                        "active_id": "4",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 192,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 3,
+                        "active_id": "4",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 4 to port 3",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=2"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 3
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 14,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 2,
+                        "active_id": "3",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 197,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 2,
+                        "active_id": "3",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "name": "from port 3 to port 1",
+        "request": {
+            "method": "POST",
+            "path": "/api/switch/set_active",
+            "query": "port=0"
+        },
+        "given": {
+            "/api/switch": {
+                "summary": {
+                    "active_port": 2
+                }
+            }
+        },
+        "answer": {
+            "status": 200,
+            "contentType": "application/json; charset=utf-8",
+            "body": {
+                "ok": true,
+                "result": {}
+            }
+        },
+        "events": [
+            {
+                "at": 19,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 0,
+                        "active_id": "1",
+                        "synced": false
+                    }
+                }
+            },
+            {
+                "at": 203,
+                "event_type": "switch",
+                "event": {
+                    "summary": {
+                        "active_port": 0,
+                        "active_id": "1",
+                        "synced": true
+                    }
+                }
+            }
+        ]
+    }
+]

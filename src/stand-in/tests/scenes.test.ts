@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PASSWORD, USER } from '../login.ts';
 import v2 from '../profiles/v2.json' with { type: 'json' };
 import v4plus from '../profiles/v4plus.json' with { type: 'json' };
-import { ONLINE, settingOf, SETTINGS } from '../settings.ts';
+import { ONLINE, settingOf, SETTINGS, V4PLUS } from '../settings.ts';
 import { createStandIn, type Profile, type Scene, type Session, withStream } from '../stand-in.ts';
 
 /*
@@ -169,7 +169,6 @@ describe.each(SETTINGS)('the %s scenes', (_name, profile) => {
     it.each([
         ['POST', 'port=7'],
         ['POST', 'port=x'],
-        ['POST', 'port=2'],
         ['POST', ''],
         ['GET', 'port=0'],
     ])('answer %s %j, which no scene holds, with 501 NotRecordedError', async (method, query) => {
@@ -267,6 +266,49 @@ describe.each(SETTINGS.filter(([name]) => name.startsWith('v4plus')))(
             );
         });
 
+        // Every port the Computers screen can start from, asked for every port and one past the
+        // last: a switch to another port is recorded from each, and so is port 1 asked from itself.
+        const MATRIX = [0, 1, 2, 3].flatMap((from) =>
+            [0, 1, 2, 3, 4].map(
+                (to) => [from + 1, to, (to <= 3 && to !== from) || to + from === 0] as const
+            )
+        );
+        it.each(MATRIX)(
+            'from port %i answers port=%i with a scene: %s',
+            async (from, to, recorded) => {
+                const answer = profile.http['/api/switch'];
+                if (!answer) throw new Error('no /api/switch');
+                const result = Object.fromEntries(entriesOf(field(answer.body, 'result')));
+                const at: Profile = {
+                    ...profile,
+                    http: {
+                        ...profile.http,
+                        '/api/switch': {
+                            ...answer,
+                            body: {
+                                ok: true,
+                                result: {
+                                    ...result,
+                                    summary: {
+                                        active_port: from - 1,
+                                        active_id: String(from),
+                                        synced: true,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                };
+                const response = await createStandIn(at).fetch(
+                    new Request(`${BASE}/api/switch/set_active?port=${to}`, {
+                        method: 'POST',
+                        headers: LOGIN,
+                    })
+                );
+                expect(response.status).toBe(recorded ? 200 : 501);
+            }
+        );
+
         it('answers the same request again, from the port it left the Switch on, with 501', async () => {
             const standIn = await played();
             const response = await standIn.fetch(requestFor(toEmpty(profile)));
@@ -341,8 +383,37 @@ describe('a profile with no online answers', () => {
     });
 });
 
+describe('the idle and online settings', () => {
+    it('hold the same requests from the same states', () => {
+        const keys = (profile: Profile) =>
+            (profile.scenes ?? []).map(({ request, given }) => JSON.stringify({ request, given }));
+        const idle = settingOf(V4PLUS, 'idle');
+        const online = settingOf(V4PLUS, 'online');
+        expect(keys(online)).toEqual(keys(idle));
+    });
+});
+
 describe('a profile with no online scenes', () => {
     it('keeps its idle ones online', () => {
         expect(settingOf(v2, 'online').scenes).toEqual(v2.scenes);
+    });
+});
+
+describe('scenes a profile leaves out', () => {
+    it('are loaded again by the next switch when a load fails, which then answers from them', async () => {
+        const scenes = V4PLUS.scenes ?? [];
+        let loads = 0;
+        const later = () => {
+            loads += 1;
+            return loads === 1
+                ? Promise.reject(new Error('the scenes did not load'))
+                : Promise.resolve(scenes);
+        };
+        const standIn = createStandIn({ ...V4PLUS, scenes: [] }, later);
+        const scene = toEmpty(V4PLUS);
+        await expect(standIn.fetch(requestFor(scene))).rejects.toThrow('the scenes did not load');
+        expect((await standIn.fetch(requestFor(scene))).status).toBe(200);
+        expect(loads).toBe(2);
+        standIn.close();
     });
 });

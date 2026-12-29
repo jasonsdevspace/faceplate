@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { LOST_TITLE } from '../src/app/live.ts';
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
 import {
@@ -97,35 +98,51 @@ test.describe('the fit', () => {
                     await page.route('**/api/info', (route) => route.abort());
                     await page.reload();
                     await textSize(page, times);
-                    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+                    await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
                     expect(await overflow(page)).toEqual([]);
                 });
 });
 
 test.describe('the fit with the warning shown', () => {
-    for (const width of [320, 1280])
-        for (const times of [1, 2])
-            test(`${width} pixels, ${times}x text`, async ({ page }) => {
-                await page.setViewportSize({ width, height: 800 });
-                let down = false;
-                // A kvmd below the floor, so the notice for it shows beside the warning.
-                const sockets = await relaySocket(page, () => down, OLD_KVMD);
-                await answerInfoOnly(page, infoWithVersion(OLD_KVMD));
-                await page.goto('./');
-                await textSize(page, times);
-                await expectShown(page, {
-                    ...SHOWN.v4plus,
-                    kvmd: `${OLD_KVMD}, Older than supported`,
+    for (const [screen, address] of [
+        ['the overview', './'],
+        ['the Computers screen', 'computers.html'],
+    ] as const)
+        for (const width of [320, 1280])
+            for (const times of [1, 2])
+                test(`${screen}, ${width} pixels, ${times}x text`, async ({ page }) => {
+                    await page.setViewportSize({ width, height: 800 });
+                    let down = false;
+                    // A kvmd below the floor, so the notice for it shows beside the warning.
+                    const sockets = await relaySocket(page, () => down, OLD_KVMD);
+                    await answerInfoOnly(page, infoWithVersion(OLD_KVMD));
+                    await page.goto('./');
+                    await textSize(page, times);
+                    await expectShown(page, {
+                        ...SHOWN.v4plus,
+                        kvmd: `${OLD_KVMD}, Older than supported`,
+                    });
+                    if (address !== './') {
+                        await page.getByRole('link', { name: 'Computers' }).click();
+                        await expect(
+                            page.getByRole('heading', { name: 'Computers' })
+                        ).toBeVisible();
+                    }
+                    down = true;
+                    await expect.poll(() => sockets.length).toBe(1);
+                    await sockets[0]?.route.close();
+                    await expect(warningOf(page)).toBeVisible();
+                    const floor = page.locator('.dk-app-body > :last-child');
+                    await expect(floor).toContainText(OLD_TITLE);
+                    // One warning for the whole page, first in the body and outside every screen.
+                    await expect(warningOf(page)).toHaveCount(1);
+                    await expect(page.locator('.dk-app-body > :first-child')).toContainText(
+                        LOST_TITLE
+                    );
+                    await expect(page.locator('section').locator(warningOf(page))).toHaveCount(0);
+                    await expect(warningOf(page)).toBeInViewport();
+                    expect(await overflow(page)).toEqual([]);
                 });
-                down = true;
-                await expect.poll(() => sockets.length).toBe(1);
-                await sockets[0]?.route.close();
-                await expect(warningOf(page)).toBeVisible();
-                const floor = page.locator('.dk-app-body > :last-child');
-                await expect(floor).toContainText(OLD_TITLE);
-                await expect(page.locator('section').locator(warningOf(page))).toBeVisible();
-                expect(await overflow(page)).toEqual([]);
-            });
 });
 
 test.describe('a host name with no break in it', () => {
@@ -287,6 +304,102 @@ test.describe('nothing moves as the values come', () => {
                     });
 });
 
+/** The Computers screen's ports, which stand beside their copy in the room. */
+const portsOf = (page: Page) => page.getByRole('list', { name: 'Computers' }).getByRole('listitem');
+
+/**
+ * Whatever on the Computers screen leaves the body or cuts a word, by its name: a tile outside the
+ * body's box, a button outside its tile's, or a title or detail wider than its box.
+ */
+const tilesOutside = (page: Page) =>
+    page.evaluate(() => {
+        const found: string[] = [];
+        const body = document.querySelector('.dk-app-body')?.getBoundingClientRect();
+        if (!body) return ['no body'];
+        const inside = (inner: DOMRect, outer: DOMRect) =>
+            inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5;
+        const tiles = document.querySelectorAll(
+            '.dk-room > :not(.dk-room-copy) .dk-rows-tiles .dk-row'
+        );
+        if (tiles.length === 0) found.push('no tiles');
+        for (const tile of tiles) {
+            const box = tile.getBoundingClientRect();
+            const title = tile.querySelector('.dk-row-title')?.textContent ?? '';
+            if (!inside(box, body)) found.push(`the tile ${title} leaves the body`);
+            const button = tile.querySelector('button')?.getBoundingClientRect();
+            if (!button || !inside(button, box))
+                found.push(`the button of ${title} leaves its tile`);
+            for (const part of tile.querySelectorAll(
+                '.dk-row-title, .dk-row-detail, .dk-button-label'
+            ))
+                if (part.scrollWidth > part.clientWidth + 0.5)
+                    found.push(`a word is cut in ${part.textContent}`);
+        }
+        return found;
+    });
+
+test.describe('the Computers screen', () => {
+    for (const width of [320, 1280])
+        for (const times of [1, 2])
+            for (const spaced of [false, true])
+                test(`keeps the theme switch still as the ports come, at ${width} pixels and ${times}x text${spaced ? ', under WCAG text spacing' : ''}`, async ({
+                    page,
+                }) => {
+                    await page.setViewportSize({ width, height: 800 });
+                    await page.goto('./');
+                    const releaseSocket = await holdSocket(page, v4plus.events);
+                    const releaseInfo = await holdInfo(page);
+                    await page.goto('computers.html');
+                    await textSize(page, times);
+                    if (spaced) await textSpacing(page);
+                    const theme = page.getByRole('radio', { name: 'System' });
+                    await expect(theme).toBeVisible();
+                    await expect(
+                        page.getByText('Loading Faceplate.', { exact: true })
+                    ).toBeVisible();
+                    const before = (await theme.boundingBox())?.y;
+                    expect(before).toBeGreaterThan(0);
+                    releaseInfo();
+                    await expect(
+                        page.getByText('Loading the computers.', { exact: true })
+                    ).toBeVisible();
+                    expect((await theme.boundingBox())?.y).toBe(before);
+                    releaseSocket();
+                    await expect(portsOf(page)).toHaveCount(4);
+                    expect((await theme.boundingBox())?.y).toBe(before);
+                });
+
+    for (const width of [320, 1280])
+        for (const times of [1, 2])
+            for (const look of ['light', 'dark', 'forced'] as const)
+                test(`fits at ${width} pixels, ${times}x text, ${look}`, async ({ page }) => {
+                    await page.setViewportSize({ width, height: 800 });
+                    await page.emulateMedia(
+                        look === 'forced'
+                            ? { forcedColors: 'active' }
+                            : { colorScheme: look, forcedColors: 'none' }
+                    );
+                    await page.goto('./');
+                    await page.goto('computers.html');
+                    await textSize(page, times);
+                    await expect(portsOf(page)).toHaveCount(4);
+                    expect(await overflow(page)).toEqual([]);
+                    expect(await tilesOutside(page)).toEqual([]);
+                });
+
+    for (const times of [1, 2])
+        test(`fits at 320 pixels and ${times}x text under WCAG text spacing`, async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 800 });
+            await page.goto('./');
+            await page.goto('computers.html');
+            await textSize(page, times);
+            await textSpacing(page);
+            await expect(portsOf(page)).toHaveCount(4);
+            expect(await overflow(page)).toEqual([]);
+            expect(await tilesOutside(page)).toEqual([]);
+        });
+});
+
 test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing, on the first load', async ({
     page,
 }) => {
@@ -356,7 +469,7 @@ test('keeps the switch still and fits at 320 pixels and twice the text under WCA
     await page.goto('./');
     await textSize(page, 2);
     await textSpacing(page);
-    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+    await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
     await page.unroute('**/api/info');
     const release = await holdInfo(page);
     await page.getByRole('button', { name: 'Try again' }).click();
@@ -379,7 +492,7 @@ test('takes the keyboard from the skip link to main, Try again and the theme gro
 }) => {
     await page.route('**/api/info', (route) => route.abort());
     await page.goto('./');
-    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+    await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
     // The switch's choices show a frame or two after it is attached.
     await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
     const reached: string[] = [];
@@ -462,9 +575,15 @@ const EMPTY: OverviewShown = { Health: [], Services: [], 'Computer lights': [] }
 
 /** Each section below the Device section after a failed load. */
 const UNREACHED: OverviewShown = {
-    Health: ['The PiKVM could not be reached', 'Not known', 'Not known', 'Not known', 'Not known'],
-    Services: ['The PiKVM could not be reached', 'Not known', 'Not known', 'Not known'],
-    'Computer lights': ['The PiKVM could not be reached', 'Not known'],
+    Health: [
+        "Faceplate couldn't reach the PiKVM",
+        'Not known',
+        'Not known',
+        'Not known',
+        'Not known',
+    ],
+    Services: ["Faceplate couldn't reach the PiKVM", 'Not known', 'Not known', 'Not known'],
+    'Computer lights': ["Faceplate couldn't reach the PiKVM", 'Not known'],
 };
 
 test.describe('the tree', () => {
@@ -515,11 +634,11 @@ ${terms([
     test('once failed', async ({ page }) => {
         await page.route('**/api/info', (route) => route.abort());
         await page.goto('./');
-        await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+        await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
         await expect(page.locator('body')).toMatchAriaSnapshot(
             tree(
                 `              - alert:
-                - paragraph: "Error: The PiKVM could not be reached"
+                - paragraph: "Error: Faceplate couldn't reach the PiKVM"
                 - paragraph: Check that the PiKVM is on and connected to your network.
               - button "Try again"
 ${terms(DEVICE_TERMS.map((term) => [term, '']))}`,

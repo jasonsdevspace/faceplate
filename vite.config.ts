@@ -9,6 +9,7 @@ import { defineConfig, type Plugin, runnerImport, type UserConfig } from 'vite';
 
 import { PAGE, standInPlugin } from './scripts/stand-in-plugin.mjs';
 import type { KvmdTransport } from './src/app/kvmd.ts';
+import { type Screen, screenAt, screenTitle } from './src/app/screens.ts';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 
@@ -87,7 +88,7 @@ const FRAME_TRANSPORT: KvmdTransport = {
 /** Whether a module holds a page's tree, as the extra's and the demo's `page.tsx` export one. */
 const holdsTree = (
     loaded: unknown
-): loaded is { readonly page: (transport: KvmdTransport) => ReactNode } =>
+): loaded is { readonly page: (transport: KvmdTransport, screen: Screen) => ReactNode } =>
     typeof loaded === 'object' &&
     loaded !== null &&
     'page' in loaded &&
@@ -103,16 +104,17 @@ const holdsTree = (
  */
 const frame = (demo: boolean): Plugin => {
     const tree = demo ? 'src/demo/page.tsx' : 'src/app/page.tsx';
-    const render = async (loaded: unknown) => {
+    const render = async (loaded: unknown, screen: Screen) => {
         if (!holdsTree(loaded)) throw new Error(`${tree} exports no page to render.`);
         const { renderToString } = await import('react-dom/server');
-        return renderToString(loaded.page(FRAME_TRANSPORT));
+        return renderToString(loaded.page(FRAME_TRANSPORT, screen));
     };
     return {
         name: 'faceplate-frame',
         transformIndexHtml: {
             order: 'pre',
-            handler: async (html, { server }) => {
+            handler: async (html, { server, path }) => {
+                const screen = screenAt(path);
                 const asks = html.split(FRAME_PLACE).length - 1;
                 if (asks !== 1)
                     throw new Error(`The page needs one place for its frame, ${FRAME_PLACE}.`);
@@ -124,8 +126,10 @@ const frame = (demo: boolean): Plugin => {
                               logLevel: 'silent',
                           })
                       ).module;
-                const drawn = await render(loaded);
-                return html.replace(FRAME_PLACE, () => drawn);
+                const drawn = await render(loaded, screen);
+                return html
+                    .replace(FRAME_PLACE, () => drawn)
+                    .replace('<title>Faceplate</title>', `<title>${screenTitle(screen)}</title>`);
             },
         },
     };
@@ -197,6 +201,12 @@ export const configFor = ({
             // Every browser at design-kit's floor preloads modules itself, so the polyfill stays
             // out.
             modulePreload: { polyfill: false },
+            rollupOptions: {
+                input: {
+                    index: join(ROOT, 'src/app/index.html'),
+                    computers: join(ROOT, 'src/app/computers.html'),
+                },
+            },
         },
         preview: { port: 4173, strictPort: true },
         server: { port: 5173, strictPort: true },

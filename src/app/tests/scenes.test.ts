@@ -81,6 +81,25 @@ describe.each(SETTINGS.filter(([name]) => name.startsWith('v4plus')))(
             socket.close();
         });
 
+        it('plays every scene in recorded order into the store, each leaving the port it asked for', async () => {
+            const transport = inPageTransport(profile);
+            const socket = transport.openSocket(new URL('api/ws?stream=0', transport.base));
+            const store = storeOn(socket);
+            await vi.advanceTimersByTimeAsync(1000);
+            for (const scene of profile.scenes ?? []) {
+                expect((await post(transport, scene)).status, scene.name).toBe(200);
+                await vi.advanceTimersByTimeAsync(
+                    Math.max(0, ...scene.events.map(({ at }) => at)) + 1
+                );
+                const asked = Number(new URLSearchParams(scene.request.query).get('port'));
+                expect(store.get().switch?.['summary'], scene.name).toMatchObject({
+                    active_port: asked,
+                    synced: true,
+                });
+            }
+            socket.close();
+        });
+
         it('keeps a scene sent during the opening replay behind the state it changes', async () => {
             // The scene's events are timed at once, so they fall while the opening events are
             // still being handed over a task apart.

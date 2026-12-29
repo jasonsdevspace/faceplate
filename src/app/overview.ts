@@ -51,7 +51,7 @@ export const UNKNOWN: Value = { text: 'Not known' };
  * The failure callout's title, which the first value of each section below the Device section also
  * reads after a failed load, so a reader who moves straight there hears what happened.
  */
-export const UNREACHED = 'The PiKVM could not be reached';
+export const UNREACHED = "Faceplate couldn't reach the PiKVM";
 
 /** The first value of a part that never came while the link is stale. */
 export const RECONNECTING = 'Faceplate is reconnecting';

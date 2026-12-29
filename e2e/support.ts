@@ -100,6 +100,24 @@ export const relaySocket = async (page: Page, down: () => boolean = () => false,
 };
 
 /**
+ * Answers the event socket with the events given, as kvmd sends a new socket each part's whole
+ * state, and a pong for each ping, with no server behind it, so a test can play a device the
+ * preview's stand-in does not serve. It hands back each socket opened, to send it more events.
+ */
+export const answerSocket = async (page: Page, events: readonly unknown[]) => {
+    const sockets: WebSocketRoute[] = [];
+    await page.routeWebSocket(SOCKET, (socket) => {
+        sockets.push(socket);
+        socket.onMessage((message) => {
+            if (typeof message === 'string' && message.includes('"ping"'))
+                socket.send(JSON.stringify({ event_type: 'pong', event: {} }));
+        });
+        for (const event of events) socket.send(JSON.stringify(event));
+    });
+    return sockets;
+};
+
+/**
  * Records each line the status line is given, in `window.said`, from before the page's script
  * runs, so a test reads every line said once and in order.
  */

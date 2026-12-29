@@ -5,7 +5,7 @@
  */
 import type { KvmdSocket, KvmdSocketEvents, KvmdTransport } from '../app/kvmd.ts';
 import { PASSWORD, USER } from '../stand-in/login.ts';
-import type { Profile } from '../stand-in/stand-in.ts';
+import type { Profile, Scene } from '../stand-in/stand-in.ts';
 import { createStandIn, type Session } from '../stand-in/stand-in.ts';
 
 /** The address the API's paths are read against, which no request leaves the page for. */
@@ -100,9 +100,15 @@ export class InPageSocket implements KvmdSocket {
     }
 }
 
-/** The transport that answers from one profile inside the page. */
-export const inPageTransport = (profile: Profile): KvmdTransport => {
-    const standIn = createStandIn(profile);
+/**
+ * The transport that answers from one profile inside the page, with the scenes `later` loads on
+ * the first request that is not a GET.
+ */
+export const inPageTransport = (
+    profile: Profile,
+    later?: () => Promise<readonly Scene[]>
+): KvmdTransport => {
+    const standIn = createStandIn(profile, later);
     return {
         fetch: (request) => standIn.fetch(loggedIn(request)),
         openSocket: (url) => new InPageSocket(standIn, url),

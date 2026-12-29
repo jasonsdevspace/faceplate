@@ -51,6 +51,9 @@ export class SessionEnded extends Error {
 /** The API could not be reached, or answered with something other than the device's info. */
 export class Unreachable extends Error {}
 
+/** kvmd answered with its own refusal, a JSON body whose `ok` is false. */
+export class Refused extends Unreachable {}
+
 /** An object's own field, read without a cast. */
 export const field = (value: unknown, ...path: string[]): unknown =>
     path.reduce<unknown>(
@@ -101,7 +104,7 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
      * its JSON. It throws `SessionEnded` when kvmd refuses the session, and `Unreachable` for
      * anything else, unless the signal given aborts, when it throws the signal's reason.
      */
-    const read = async (path: string, signal?: AbortSignal): Promise<unknown> => {
+    const read = async (path: string, signal?: AbortSignal, method = 'GET'): Promise<unknown> => {
         // A timer of the page's own rather than `AbortSignal.timeout`, so a test's fake clock
         // can run the deadline down.
         const timer = new AbortController();
@@ -123,13 +126,17 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
         try {
             let response: Response;
             try {
-                response = await fetch(new Request(api(path), { signal: bounded }));
+                response = await fetch(new Request(api(path), { method, signal: bounded }));
             } catch (error) {
                 throw failure('The kvmd API could not be reached.', error);
             }
             if (response.status === 401 || response.status === 403)
                 throw new SessionEnded(response.status);
-            if (!response.ok) throw new Unreachable(`The kvmd API answered ${response.status}.`);
+            if (!response.ok) {
+                const said: unknown = await response.json().catch(() => undefined);
+                const Kind = field(said, 'ok') === false ? Refused : Unreachable;
+                throw new Kind(`The kvmd API answered ${response.status}.`);
+            }
             try {
                 return field(await response.json(), 'result');
             } catch (error) {
@@ -183,10 +190,22 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
         return openSocket(url);
     };
 
+    /**
+     * Asks kvmd to make a port of the Switch active, by its 0-based number, and resolves once kvmd
+     * takes the request, before the Switch has moved. It throws as `read` does.
+     */
+    const setActive = async (port: number, signal?: AbortSignal): Promise<void> => {
+        await read(
+            `switch/set_active?${new URLSearchParams({ port: String(port) })}`,
+            signal,
+            'POST'
+        );
+    };
+
     /** PiKVM's login page, at the root, as kvmd's start page opens it. */
     const login = new URL('login', base);
 
-    return { info, check, openEvents, login };
+    return { info, check, openEvents, setActive, login };
 };
 
 export type KvmdClient = ReturnType<typeof createKvmdClient>;

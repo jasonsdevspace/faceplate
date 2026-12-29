@@ -131,3 +131,8 @@ Option A.
 - December 29, 2026, with the Switch scenes: the stand-in serves a read by its path alone, and
   record 11 keys a scene by its query as well, so reading `/api/info?legacy=0` would still take a
   new recording on both devices.
+- December 29, 2026, with the Computers screen: the load, the store and the link sit above the
+  screens, in the frame, so a screen change keeps the socket and the values. The warning that the
+  values may be out of date is one callout at the top of the body, above whichever screen is open,
+  which the consequences above foresaw for a screen with controls. While the socket is not holding,
+  every control that would act on what the store shows is off, and no request goes out.
