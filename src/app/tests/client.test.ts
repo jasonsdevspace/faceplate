@@ -6,6 +6,7 @@ import { inPageTransport } from '../../demo/in-page.ts';
 import { PASSWORD, USER } from '../../stand-in/login.ts';
 import v2 from '../../stand-in/profiles/v2.json' with { type: 'json' };
 import v4plus from '../../stand-in/profiles/v4plus.json' with { type: 'json' };
+import { settingOf, STREAMS } from '../../stand-in/settings.ts';
 import type { Profile } from '../../stand-in/stand-in.ts';
 import {
     createKvmdClient,
@@ -25,10 +26,10 @@ import {
  * stand-in's Node server, as the dev server, the preview and the browser tests reach it.
  */
 
-const PROFILES: [string, Profile, DeviceInfo][] = [
-    ['v2', v2, { host: 'pikvm-v2', kvmd: '4.248' }],
-    ['v4plus', v4plus, { host: 'pikvm-v4plus', kvmd: '4.248' }],
-];
+const PROFILES: [string, Profile, DeviceInfo][] = STREAMS.flatMap((stream) => [
+    [`v2 ${stream}`, settingOf(v2, stream), { host: 'pikvm-v2', kvmd: '4.248' }],
+    [`v4plus ${stream}`, settingOf(v4plus, stream), { host: 'pikvm-v4plus', kvmd: '4.248' }],
+]);
 
 /** A transport whose `fetch` answers with the body and status given. */
 const answering = (body: unknown, status = 200): KvmdTransport => ({

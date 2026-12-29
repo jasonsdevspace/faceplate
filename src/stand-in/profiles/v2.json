@@ -884,5 +884,31 @@
                 }
             }
         }
+    ],
+    "scenes": [
+        {
+            "name": "on a device with no Switch",
+            "request": {
+                "method": "POST",
+                "path": "/api/switch/set_active",
+                "query": "port=0"
+            },
+            "given": {
+                "/api/switch": {
+                    "summary": {
+                        "active_port": -1
+                    }
+                }
+            },
+            "answer": {
+                "status": 200,
+                "contentType": "application/json; charset=utf-8",
+                "body": {
+                    "ok": true,
+                    "result": {}
+                }
+            },
+            "events": []
+        }
     ]
 }

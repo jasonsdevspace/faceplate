@@ -31,3 +31,6 @@ costs, and what holds it.
     socket](0010-the-devices-state-is-one-store-kept-by-the-event-socket.md): one store filled by
     `/api/info` and the socket's events, over reads on a timer in each screen and a typed model of
     each part.
+11. [The stand-in replays recorded scenes for the dashboard's
+    actions](0011-the-stand-in-replays-recorded-scenes-for-the-dashboards-actions.md): recorded
+    scenes, over a model of kvmd's Switch and answers for reads alone.

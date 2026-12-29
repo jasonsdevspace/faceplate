@@ -22,9 +22,9 @@ type Listeners = { [K in keyof KvmdSocketEvents]: Set<(event: KvmdSocketEvents[K
 
 /**
  * A socket on the core's session, which opens a task after it is made, hands over each opening
- * event a task apart, as a socket's messages arrive, and answers what it is sent as the session
- * does. A refused session closes without opening, as a browser's socket refused at its upgrade
- * does.
+ * event a task apart, as a socket's messages arrive, then each event a scene sends, and answers
+ * what it is sent as the session does. A refused session closes without opening, as a browser's
+ * socket refused at its upgrade does.
  */
 export class InPageSocket implements KvmdSocket {
     readonly #listeners: Listeners = {
@@ -35,6 +35,11 @@ export class InPageSocket implements KvmdSocket {
     };
     #session: Session | undefined;
     #closed = false;
+    #stop: (() => void) | undefined;
+    // The frames still to hand over, one a task. A scene's events wait behind the opening ones, so
+    // a switch made while they replay never arrives before the state it changes.
+    readonly #queue: string[] = [];
+    #draining = false;
 
     constructor(standIn: ReturnType<typeof createStandIn>, url: URL, login = loggedIn) {
         const http = new URL(url);
@@ -47,8 +52,11 @@ export class InPageSocket implements KvmdSocket {
                 return;
             }
             this.#session = opened;
+            // The opening events are read as the listening starts, so no event falls between.
+            this.#stop = opened.listen((frame) => this.#hand(frame));
+            this.#queue.push(...opened.frames);
             for (const listener of this.#listeners.open) listener({});
-            this.#replay(opened.frames, 0);
+            this.#drain();
         });
     }
 
@@ -57,11 +65,17 @@ export class InPageSocket implements KvmdSocket {
         for (const listener of this.#listeners.message) listener({ data });
     }
 
-    #replay(frames: readonly string[], at: number) {
-        const frame = frames[at];
-        if (this.#closed || frame === undefined) return;
+    #hand(frame: string) {
+        this.#queue.push(frame);
+        if (!this.#draining) this.#drain();
+    }
+
+    #drain() {
+        const frame = this.#closed ? undefined : this.#queue.shift();
+        this.#draining = frame !== undefined;
+        if (frame === undefined) return;
         this.#deliver(frame);
-        setTimeout(() => this.#replay(frames, at + 1));
+        setTimeout(() => this.#drain());
     }
 
     addEventListener<K extends keyof KvmdSocketEvents>(
@@ -79,6 +93,7 @@ export class InPageSocket implements KvmdSocket {
     close() {
         if (this.#closed) return;
         this.#closed = true;
+        this.#stop?.();
         setTimeout(() => {
             for (const listener of this.#listeners.close) listener({});
         });

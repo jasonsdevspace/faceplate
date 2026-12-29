@@ -21,7 +21,7 @@ export type DeviceState = { readonly [Part in PartName]?: Fields };
  * `info` sends each field whole, `hid` and `msd` send a field of `keyboard`, `mouse` or `storage`
  * on its own, and the rest send each field whole.
  */
-const DEPTH: Readonly<Record<PartName, number>> = {
+export const DEPTH: Readonly<Record<PartName, number>> = {
     info: 1,
     hid: 2,
     atx: 1,

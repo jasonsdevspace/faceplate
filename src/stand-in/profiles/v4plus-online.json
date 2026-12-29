@@ -1,0 +1,500 @@
+{
+    "http": {
+        "/api/streamer": {
+            "result": {
+                "streamer": {
+                    "h264": {
+                        "fps": 0
+                    },
+                    "source": {
+                        "captured_fps": 60,
+                        "online": true
+                    }
+                }
+            }
+        },
+        "/api/hid": {
+            "result": {
+                "keyboard": {
+                    "online": true
+                },
+                "mouse": {
+                    "online": true
+                }
+            }
+        }
+    },
+    "events": {
+        "streamer": {
+            "streamer": {
+                "h264": {
+                    "fps": 0
+                },
+                "source": {
+                    "captured_fps": 60,
+                    "online": true
+                }
+            }
+        }
+    },
+    "scenes": [
+        {
+            "name": "to an empty port",
+            "request": {
+                "method": "POST",
+                "path": "/api/switch/set_active",
+                "query": "port=1"
+            },
+            "given": {
+                "/api/switch": {
+                    "summary": {
+                        "active_port": 0
+                    }
+                }
+            },
+            "answer": {
+                "status": 200,
+                "contentType": "application/json; charset=utf-8",
+                "body": {
+                    "ok": true,
+                    "result": {}
+                }
+            },
+            "events": [
+                {
+                    "at": 11,
+                    "event_type": "switch",
+                    "event": {
+                        "summary": {
+                            "active_port": 1,
+                            "active_id": "2",
+                            "synced": false
+                        }
+                    }
+                },
+                {
+                    "at": 85,
+                    "event_type": "hid",
+                    "event": {
+                        "enabled": true,
+                        "online": true,
+                        "busy": false,
+                        "connected": null,
+                        "jiggler": {
+                            "active": false,
+                            "enabled": true,
+                            "interval": 60
+                        },
+                        "keyboard": {
+                            "online": false,
+                            "leds": {
+                                "caps": false,
+                                "num": true,
+                                "scroll": false
+                            },
+                            "outputs": {
+                                "active": "",
+                                "available": []
+                            }
+                        },
+                        "mouse": {
+                            "online": true,
+                            "absolute": true,
+                            "outputs": {
+                                "active": "usb",
+                                "available": ["usb", "usb_rel"]
+                            }
+                        }
+                    }
+                },
+                {
+                    "at": 89,
+                    "event_type": "hid",
+                    "event": {
+                        "enabled": true,
+                        "online": true,
+                        "busy": false,
+                        "connected": null,
+                        "jiggler": {
+                            "active": false,
+                            "enabled": true,
+                            "interval": 60
+                        },
+                        "keyboard": {
+                            "online": false,
+                            "leds": {
+                                "caps": false,
+                                "num": true,
+                                "scroll": false
+                            },
+                            "outputs": {
+                                "active": "",
+                                "available": []
+                            }
+                        },
+                        "mouse": {
+                            "online": false,
+                            "absolute": true,
+                            "outputs": {
+                                "active": "usb",
+                                "available": ["usb", "usb_rel"]
+                            }
+                        }
+                    }
+                },
+                {
+                    "at": 194,
+                    "event_type": "switch",
+                    "event": {
+                        "summary": {
+                            "active_port": 1,
+                            "active_id": "2",
+                            "synced": true
+                        }
+                    }
+                },
+                {
+                    "at": 1858,
+                    "event_type": "streamer",
+                    "event": {
+                        "streamer": {
+                            "drm": {
+                                "fps": 0,
+                                "live": false
+                            },
+                            "encoder": {
+                                "quality": 80,
+                                "type": "CPU"
+                            },
+                            "h264": {
+                                "bitrate": 5000,
+                                "fps": 17,
+                                "gop": 0,
+                                "online": true
+                            },
+                            "instance_id": "",
+                            "sinks": {
+                                "h264": {
+                                    "has_clients": false
+                                },
+                                "jpeg": {
+                                    "has_clients": false
+                                }
+                            },
+                            "source": {
+                                "captured_fps": 60,
+                                "desired_fps": 30,
+                                "online": true,
+                                "resolution": {
+                                    "width": 1920,
+                                    "height": 1080
+                                }
+                            },
+                            "stream": {
+                                "clients": 0,
+                                "clients_stat": {},
+                                "queued_fps": 0
+                            }
+                        }
+                    }
+                },
+                {
+                    "at": 2864,
+                    "event_type": "streamer",
+                    "event": {
+                        "streamer": {
+                            "drm": {
+                                "fps": 0,
+                                "live": false
+                            },
+                            "encoder": {
+                                "quality": 80,
+                                "type": "CPU"
+                            },
+                            "h264": {
+                                "bitrate": 5000,
+                                "fps": 1,
+                                "gop": 0,
+                                "online": true
+                            },
+                            "instance_id": "",
+                            "sinks": {
+                                "h264": {
+                                    "has_clients": false
+                                },
+                                "jpeg": {
+                                    "has_clients": false
+                                }
+                            },
+                            "source": {
+                                "captured_fps": 3,
+                                "desired_fps": 30,
+                                "online": false,
+                                "resolution": {
+                                    "width": 1920,
+                                    "height": 1080
+                                }
+                            },
+                            "stream": {
+                                "clients": 0,
+                                "clients_stat": {},
+                                "queued_fps": 0
+                            }
+                        }
+                    }
+                },
+                {
+                    "at": 3869,
+                    "event_type": "streamer",
+                    "event": {
+                        "streamer": {
+                            "drm": {
+                                "fps": 0,
+                                "live": false
+                            },
+                            "encoder": {
+                                "quality": 80,
+                                "type": "CPU"
+                            },
+                            "h264": {
+                                "bitrate": 5000,
+                                "fps": 1,
+                                "gop": 0,
+                                "online": true
+                            },
+                            "instance_id": "",
+                            "sinks": {
+                                "h264": {
+                                    "has_clients": false
+                                },
+                                "jpeg": {
+                                    "has_clients": false
+                                }
+                            },
+                            "source": {
+                                "captured_fps": 0,
+                                "desired_fps": 30,
+                                "online": false,
+                                "resolution": {
+                                    "width": 1920,
+                                    "height": 1080
+                                }
+                            },
+                            "stream": {
+                                "clients": 0,
+                                "clients_stat": {},
+                                "queued_fps": 0
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "to the port with a computer on",
+            "request": {
+                "method": "POST",
+                "path": "/api/switch/set_active",
+                "query": "port=0"
+            },
+            "given": {
+                "/api/switch": {
+                    "summary": {
+                        "active_port": 1
+                    }
+                }
+            },
+            "answer": {
+                "status": 200,
+                "contentType": "application/json; charset=utf-8",
+                "body": {
+                    "ok": true,
+                    "result": {}
+                }
+            },
+            "events": [
+                {
+                    "at": 19,
+                    "event_type": "switch",
+                    "event": {
+                        "summary": {
+                            "active_port": 0,
+                            "active_id": "1",
+                            "synced": false
+                        }
+                    }
+                },
+                {
+                    "at": 207,
+                    "event_type": "switch",
+                    "event": {
+                        "summary": {
+                            "active_port": 0,
+                            "active_id": "1",
+                            "synced": true
+                        }
+                    }
+                },
+                {
+                    "at": 2302,
+                    "event_type": "streamer",
+                    "event": {
+                        "streamer": {
+                            "drm": {
+                                "fps": 0,
+                                "live": false
+                            },
+                            "encoder": {
+                                "quality": 80,
+                                "type": "CPU"
+                            },
+                            "h264": {
+                                "bitrate": 5000,
+                                "fps": 0,
+                                "gop": 0,
+                                "online": true
+                            },
+                            "instance_id": "",
+                            "sinks": {
+                                "h264": {
+                                    "has_clients": false
+                                },
+                                "jpeg": {
+                                    "has_clients": false
+                                }
+                            },
+                            "source": {
+                                "captured_fps": 0,
+                                "desired_fps": 30,
+                                "online": true,
+                                "resolution": {
+                                    "width": 1920,
+                                    "height": 1080
+                                }
+                            },
+                            "stream": {
+                                "clients": 0,
+                                "clients_stat": {},
+                                "queued_fps": 0
+                            }
+                        }
+                    }
+                },
+                {
+                    "at": 3305,
+                    "event_type": "streamer",
+                    "event": {
+                        "streamer": {
+                            "drm": {
+                                "fps": 0,
+                                "live": false
+                            },
+                            "encoder": {
+                                "quality": 80,
+                                "type": "CPU"
+                            },
+                            "h264": {
+                                "bitrate": 5000,
+                                "fps": 0,
+                                "gop": 0,
+                                "online": true
+                            },
+                            "instance_id": "",
+                            "sinks": {
+                                "h264": {
+                                    "has_clients": false
+                                },
+                                "jpeg": {
+                                    "has_clients": false
+                                }
+                            },
+                            "source": {
+                                "captured_fps": 35,
+                                "desired_fps": 30,
+                                "online": true,
+                                "resolution": {
+                                    "width": 1920,
+                                    "height": 1080
+                                }
+                            },
+                            "stream": {
+                                "clients": 0,
+                                "clients_stat": {},
+                                "queued_fps": 0
+                            }
+                        }
+                    }
+                },
+                {
+                    "at": 4309,
+                    "event_type": "streamer",
+                    "event": {
+                        "streamer": {
+                            "drm": {
+                                "fps": 0,
+                                "live": false
+                            },
+                            "encoder": {
+                                "quality": 80,
+                                "type": "CPU"
+                            },
+                            "h264": {
+                                "bitrate": 5000,
+                                "fps": 0,
+                                "gop": 0,
+                                "online": true
+                            },
+                            "instance_id": "",
+                            "sinks": {
+                                "h264": {
+                                    "has_clients": false
+                                },
+                                "jpeg": {
+                                    "has_clients": false
+                                }
+                            },
+                            "source": {
+                                "captured_fps": 60,
+                                "desired_fps": 30,
+                                "online": true,
+                                "resolution": {
+                                    "width": 1920,
+                                    "height": 1080
+                                }
+                            },
+                            "stream": {
+                                "clients": 0,
+                                "clients_stat": {},
+                                "queued_fps": 0
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "to the port already active",
+            "request": {
+                "method": "POST",
+                "path": "/api/switch/set_active",
+                "query": "port=0"
+            },
+            "given": {
+                "/api/switch": {
+                    "summary": {
+                        "active_port": 0
+                    }
+                }
+            },
+            "answer": {
+                "status": 200,
+                "contentType": "application/json; charset=utf-8",
+                "body": {
+                    "ok": true,
+                    "result": {}
+                }
+            },
+            "events": []
+        }
+    ]
+}

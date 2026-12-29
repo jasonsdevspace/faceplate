@@ -10,16 +10,12 @@ import { createServer, STATUS_CODES } from 'node:http';
 
 import { WebSocketServer } from 'ws';
 
-import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
-import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
+import { PROFILES as profiles, settingOf } from '../src/stand-in/settings.ts';
 import { createStandIn } from '../src/stand-in/stand-in.ts';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 /** @import { Duplex } from 'node:stream' */
 /** @import { Profile } from '../src/stand-in/stand-in.ts' */
-
-/** @type {Readonly<Record<string, Profile>>} */
-const profiles = { v2, v4plus };
 
 /**
  * The profile `STAND_IN_PROFILE` names, or v4plus when it names none.
@@ -35,6 +31,23 @@ export const profileNamed = (name) => {
             `STAND_IN_PROFILE is ${JSON.stringify(name)}, and it has to be v2 or v4plus, or unset for v4plus.`
         );
     return chosen;
+};
+
+/**
+ * The profile as `STAND_IN_STREAM` names its stream, `idle` or `online`, or idle when it names
+ * none.
+ *
+ * @param {Profile} profile
+ * @param {string | undefined} stream
+ * @returns {Profile}
+ * @throws {Error} naming both, when it names neither
+ */
+export const streamNamed = (profile, stream) => {
+    if (stream !== undefined && stream !== 'idle' && stream !== 'online')
+        throw new Error(
+            `STAND_IN_STREAM is ${JSON.stringify(stream)}, and it has to be idle or online, or unset for idle.`
+        );
+    return settingOf(profile, stream ?? 'idle');
 };
 
 /** Only requests under this path are the stand-in's, so a server it is mounted on keeps the rest. */
@@ -133,6 +146,11 @@ export const standInHandlers = (profile) => {
             return;
         }
         sockets.handleUpgrade(incoming, socket, head, (client) => {
+            // A scene's events go to every open socket, as kvmd sends a change to each. The opening
+            // events are read here, as the listening starts, so an event a scene sends while the
+            // upgrade is answered is in them, and each later one follows them.
+            const stop = session.listen((frame) => client.send(frame));
+            client.on('close', stop);
             client.on('message', (data, isBinary) => {
                 const bytes = Array.isArray(data)
                     ? Buffer.concat(data)
@@ -166,7 +184,13 @@ export const standInHandlers = (profile) => {
         for (const client of sockets.clients) client.close();
     };
 
-    return { handleRequest, handleUpgrade, closeSockets };
+    /** Closes every socket and stops every scene's events still to come. */
+    const close = () => {
+        closeSockets();
+        standIn.close();
+    };
+
+    return { handleRequest, handleUpgrade, closeSockets, close };
 };
 
 /**
@@ -175,13 +199,13 @@ export const standInHandlers = (profile) => {
  * @param {Profile} profile
  */
 export const createStandInServer = (profile) => {
-    const { handleRequest, handleUpgrade, closeSockets } = standInHandlers(profile);
+    const { handleRequest, handleUpgrade, closeSockets, close: stop } = standInHandlers(profile);
     const server = createServer((incoming, outgoing) => void handleRequest(incoming, outgoing));
     // A server that stops closes its sockets too, as kvmd does on a restart, since `close()`
     // neither ends a socket taken over by an upgrade nor calls back while one is open.
     const close = server.close.bind(server);
     server.close = (callback) => {
-        closeSockets();
+        stop();
         return close(callback);
     };
     server.on('upgrade', (incoming, socket, head) => {
@@ -212,7 +236,10 @@ if (import.meta.main) {
     let profile;
     let port;
     try {
-        profile = profileNamed(process.env['STAND_IN_PROFILE']);
+        profile = streamNamed(
+            profileNamed(process.env['STAND_IN_PROFILE']),
+            process.env['STAND_IN_STREAM']
+        );
         port = portNamed(process.env['STAND_IN_PORT']);
     } catch (error) {
         console.error(error instanceof Error ? error.message : error);

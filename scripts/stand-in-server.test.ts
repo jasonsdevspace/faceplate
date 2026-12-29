@@ -12,7 +12,7 @@ import { WebSocket } from 'ws';
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
 import type { Profile } from '../src/stand-in/stand-in.ts';
-import { createStandInServer, standInHandlers } from './stand-in-server.mjs';
+import { createStandInServer, standInHandlers, streamNamed } from './stand-in-server.mjs';
 
 const profiles: readonly Profile[] = [v2, v4plus];
 
@@ -147,11 +147,16 @@ describe.each(profiles)('the stand-in server on the $name profile', (profile) =>
     });
 });
 
-/** What the command prints and how it ends, given a STAND_IN_PROFILE, or none when undefined. */
-const runCommand = async (profile: string | undefined, port = '0') => {
+/**
+ * What the command prints and how it ends, given a STAND_IN_PROFILE and a STAND_IN_STREAM, each
+ * left unset when undefined.
+ */
+const runCommand = async (profile: string | undefined, port = '0', stream?: string) => {
     const env: NodeJS.ProcessEnv = { ...process.env, STAND_IN_PORT: port };
     delete env['STAND_IN_PROFILE'];
+    delete env['STAND_IN_STREAM'];
     if (profile !== undefined) env['STAND_IN_PROFILE'] = profile;
+    if (stream !== undefined) env['STAND_IN_STREAM'] = stream;
     const child = spawn(process.execPath, [COMMAND], { env });
     let stdout = '';
     let stderr = '';
@@ -166,15 +171,21 @@ const runCommand = async (profile: string | undefined, port = '0') => {
     });
     const outcome = await Promise.race([served, exited.then(() => null)]);
     let model: unknown;
+    let video: unknown;
     if (typeof outcome === 'string') {
-        const response = await fetch(`${outcome}/api/info`, {
-            headers: { 'X-KVMD-User': 'admin', 'X-KVMD-Passwd': 'admin' },
-        });
-        model = await modelOf(response);
+        const headers = { 'X-KVMD-User': 'admin', 'X-KVMD-Passwd': 'admin' };
+        model = await modelOf(await fetch(`${outcome}/api/info`, { headers }));
+        video = field(
+            await (await fetch(`${outcome}/api/streamer`, { headers })).json(),
+            'result',
+            'streamer',
+            'source',
+            'online'
+        );
         child.kill();
     }
     const code = await exited;
-    return { model, code, stderr };
+    return { model, video, code, stderr };
 };
 
 describe('the stand-in command', () => {
@@ -193,6 +204,36 @@ describe('the stand-in command', () => {
         expect(stderr).toMatch(/\bv2\b/);
         expect(stderr).toMatch(/\bv4plus\b/);
     });
+});
+
+describe("the stand-in command's stream", () => {
+    it.each([
+        ['v2', undefined, false],
+        ['v2', 'idle', false],
+        ['v2', 'online', true],
+        ['v4plus', undefined, false],
+        ['v4plus', 'idle', false],
+        ['v4plus', 'online', true],
+    ])(
+        'serves %s with STAND_IN_STREAM=%s, its video online %s',
+        async (profile, stream, online) => {
+            const { model, video } = await runCommand(profile, '0', stream);
+            expect(model).toBe(profile);
+            // The V2's idle stream sends no state at all.
+            expect(video ?? false).toBe(online);
+        }
+    );
+
+    it.each(['v2', 'v4plus'])(
+        'stops on any other stream for %s with a message naming both',
+        async (profile) => {
+            const { code, stderr, model } = await runCommand(profile, '0', 'live');
+            expect(model).toBeUndefined();
+            expect(code).toBe(1);
+            expect(stderr).toMatch(/\bidle\b/);
+            expect(stderr).toMatch(/\bonline\b/);
+        }
+    );
 });
 
 describe("the stand-in command's port", () => {
@@ -289,4 +330,77 @@ describe('a request the stand-in cannot read', () => {
         expect(await statusOf(port, 'GET', 'localhost')).toBe(401);
         server.close();
     });
+});
+
+/** A socket opened with the cookie, and the text frames it has had. */
+const socketOn = async (base: string, cookie: string) => {
+    const socket = new WebSocket(`${base.replace('http', 'ws')}/api/ws`, {
+        headers: { Cookie: cookie },
+    });
+    const frames: string[] = [];
+    const waiting = new Set<() => void>();
+    socket.on('message', (data, isBinary) => {
+        if (!isBinary && Buffer.isBuffer(data)) frames.push(data.toString());
+        for (const check of waiting) check();
+    });
+    await once(socket, 'open');
+    /** Resolves once the socket has had `count` frames. */
+    const until = (count: number) =>
+        new Promise<void>((resolve) => {
+            const check = () => {
+                if (frames.length < count) return;
+                waiting.delete(check);
+                resolve();
+            };
+            waiting.add(check);
+            check();
+        });
+    return { socket, frames, until };
+};
+
+describe.each(['idle', 'online'])('a scene through the stand-in server on v4plus, %s', (stream) => {
+    const profile = streamNamed(v4plus, stream);
+    const server = createStandInServer(profile);
+    let base = '';
+    const [scene] = profile.scenes ?? [];
+
+    beforeAll(async () => {
+        server.listen(0, 'localhost');
+        await once(server, 'listening');
+        const address = server.address();
+        base = `http://localhost:${typeof address === 'object' && address ? address.port : 0}`;
+    });
+    afterAll(() => new Promise((resolve) => server.close(resolve)));
+
+    it('sends its events to every socket open in recorded order, none to one closed, then answers the new port', async () => {
+        if (!scene) throw new Error('no scene');
+        const cookie = (await logIn(base)).split(';')[0] ?? '';
+        const opening = profile.events.length;
+        const [first, second, closed] = await Promise.all(
+            [1, 2, 3].map(() => socketOn(base, cookie))
+        );
+        if (!first || !second || !closed) throw new Error('no socket');
+        await Promise.all([first, second, closed].map(({ until }) => until(opening)));
+        closed.socket.close(1000);
+        await once(closed.socket, 'close');
+        const response = await fetch(`${base}${scene.request.path}?${scene.request.query}`, {
+            method: 'POST',
+            headers: { Cookie: cookie },
+        });
+        expect(response.status).toBe(200);
+        const expected = scene.events.map(({ event_type, event }) =>
+            JSON.stringify({ event_type, event })
+        );
+        await Promise.all([first, second].map(({ until }) => until(opening + expected.length)));
+        for (const { socket } of [first, second]) socket.close(1000);
+        expect([first, second, closed].map(({ frames }) => frames.slice(opening))).toEqual([
+            expected,
+            expected,
+            [],
+        ]);
+        const after = await (
+            await fetch(`${base}/api/switch`, { headers: { Cookie: cookie } })
+        ).json();
+        expect(field(after, 'result', 'summary', 'active_port')).toBe(1);
+    }, 10_000);
 });

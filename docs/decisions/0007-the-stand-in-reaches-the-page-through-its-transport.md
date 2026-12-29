@@ -65,3 +65,9 @@ the network. Of the code a browser loads, only the demo's, in `src/demo/`, impor
 - `scripts/lint.test.ts` holds the lint rule that refuses an import of the stand-in or the demo from
   the page's code.
 - `e2e/page.spec.ts` drives the extra behind the stand-in's login and the demo at a path of its own.
+
+## Amendments
+
+- December 29, 2026, with the Switch scenes: `src/app/tests/scenes.test.ts` holds a recorded
+  scene's events reaching the store through the demo's transport, to every socket open and none
+  closed.

@@ -125,3 +125,9 @@ Option A.
   kvmd shown, at 320 and 1280 pixels and one and two times the text size.
 - No screen puts a value other users set in an address yet, so no test holds the
   `URLSearchParams` rule.
+
+## Amendments
+
+- December 29, 2026, with the Switch scenes: the stand-in serves a read by its path alone, and
+  record 11 keys a scene by its query as well, so reading `/api/info?legacy=0` would still take a
+  new recording on both devices.

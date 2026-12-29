@@ -4,8 +4,12 @@ import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
 import v2 from '../profiles/v2.json' with { type: 'json' };
+import v2Online from '../profiles/v2-online.json' with { type: 'json' };
 import v4plus from '../profiles/v4plus.json' with { type: 'json' };
+import v4plusOnline from '../profiles/v4plus-online.json' with { type: 'json' };
+import { SETTINGS } from '../settings.ts';
 import type { Profile } from '../stand-in.ts';
+import { sceneKey } from '../stand-in.ts';
 
 /*
  * What holds the recorded profiles to their placeholders: each identity field equal to the
@@ -172,7 +176,12 @@ const textsOf = (value: unknown, path = '$'): [string, string][] => {
 };
 
 describe('the addresses in the profiles', () => {
-    it.each([v2, v4plus])('are none but documentation and loopback ones, in $name', (profile) => {
+    it.each([
+        v2,
+        v4plus,
+        { name: 'v2-online', ...v2Online },
+        { name: 'v4plus-online', ...v4plusOnline },
+    ])('are none but documentation and loopback ones, in $name', (profile) => {
         expect(
             textsOf(profile).flatMap(([path, text]) =>
                 addressesIn(text).map((kind) => `${kind} at ${path}`)
@@ -204,5 +213,14 @@ describe('the addresses in the profiles', () => {
         'version 6.12.123-1-rpi',
     ])('pass over %s', (text) => {
         expect(addressesIn(text)).toEqual([]);
+    });
+});
+
+describe.each(SETTINGS)('the %s scenes', (_name, profile) => {
+    it('never match one request from one state twice', () => {
+        const keys = (profile.scenes ?? []).map(({ request, given }) =>
+            JSON.stringify([sceneKey(request.method, request.path, request.query), given])
+        );
+        expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([]);
     });
 });
