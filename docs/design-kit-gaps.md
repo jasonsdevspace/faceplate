@@ -109,6 +109,8 @@ to design-kit's conventions.
 - **Tests.** `e2e/layout.spec.ts`, on both Playwright profiles: the theme switch's top does not move
   when the list arrives on the first load at one and two times the text size, nor at 320 pixels at
   twice the text size under WCAG text spacing, on the first load and on a load after Try again,
-  where the page's fit is checked too. The fit is also checked at 320 and 1280 pixels, at one and
-  two times the text size, in both themes and in forced colors.
+  where the page's fit is checked too. There, with the script blocked, it does not move as the
+  reload line shows either, and the reload line is no taller than the room copy. The fit is also
+  checked at 320 and 1280 pixels, at one and two times the text size, in both themes and in forced
+  colors.
 - **Outcome.** Moved, as of December 28, 2026.

@@ -115,9 +115,7 @@ test.describe('when the API cannot be reached', () => {
         await expect(alert).toContainText('The PiKVM could not be reached', { timeout: 9500 });
         await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
         expect(Date.now() - started).toBeLessThan(10_000);
-        await expect(
-            page.getByText('Faceplate is taking longer than it should to load.', { exact: false })
-        ).toHaveCount(0);
+        await expect(page.getByText('Faceplate is slow to load.', { exact: false })).toHaveCount(0);
         await page.unrouteAll({ behavior: 'ignoreErrors' });
     });
 

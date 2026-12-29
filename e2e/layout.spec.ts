@@ -163,6 +163,40 @@ test('keeps the switch still and fits at 320 pixels and twice the text under WCA
     expect(await overflow(page)).toEqual([]);
 });
 
+/**
+ * How tall what a room's child holds is, from the child's top to its last piece's lower margin, so
+ * a child the room's grid stretches is measured by its content.
+ */
+const contentHeight = (page: Page, selector: string) =>
+    page.locator(selector).evaluate((element) => {
+        const last = element.lastElementChild;
+        if (!last) return 0;
+        const margin = Number.parseFloat(getComputedStyle(last).marginBlockEnd);
+        return last.getBoundingClientRect().bottom + margin - element.getBoundingClientRect().top;
+    });
+
+test('keeps the switch still at 320 pixels and twice the text under WCAG text spacing, as the reload line shows with the script blocked', async ({
+    page,
+}) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.route('**/extras/faceplate/assets/*.js', (route) => route.abort());
+    await page.goto('./');
+    await textSize(page, 2);
+    await textSpacing(page);
+    // With no script the switch is never attached, so it is placed by the room it keeps.
+    const theme = page.locator('.dk-theme-switch');
+    const reload = page.locator('.dk-room > .dk-waiting.stalled');
+    await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
+    const before = (await theme.boundingBox())?.y;
+    expect(before).toBeGreaterThan(0);
+    await expect(reload.locator('.dk-loading')).toBeVisible({ timeout: 20_000 });
+    expect((await theme.boundingBox())?.y).toBe(before);
+    expect(await contentHeight(page, '.dk-room > .dk-waiting.stalled')).toBeLessThanOrEqual(
+        await contentHeight(page, '.dk-room > .dk-room-copy')
+    );
+    expect(await overflow(page)).toEqual([]);
+});
+
 test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing, on a load after Try again', async ({
     page,
 }) => {

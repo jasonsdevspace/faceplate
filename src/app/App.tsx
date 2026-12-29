@@ -76,9 +76,7 @@ const PageWaiting = () => (
             <p className="dk-loading">Loading Faceplate.</p>
         </div>
         <div className="dk-waiting stalled" role="status">
-            <p className="dk-loading">
-                Faceplate is taking longer than it should to load. Reload the page to try again.
-            </p>
+            <p className="dk-loading">Faceplate is slow to load. Reload the page.</p>
         </div>
     </>
 );
