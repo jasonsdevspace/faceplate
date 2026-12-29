@@ -31,8 +31,8 @@ enforce it:
 - The dashboard reads the same values from `/api/info`, and shows a notice on a device below the
   floor.
 
-The script and the dashboard read the floor from one file, and a test holds the README and the
-security policy to it.
+The script and the dashboard read the floor from one file, `kvmd-floor.txt` at the repository's
+root, and `scripts/floor.test.ts` holds the README and the security policy to it.
 
 ## Consequences
 

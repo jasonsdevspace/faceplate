@@ -35,7 +35,11 @@ Option A.
 - The store holds only what kvmd sent. A screen reads a field with the client's `field()`, and no
   screen writes into the store.
 - One store and one link for each page load. The Device section owns them while it is the only
-  screen that reads them, and they move above the screens when a second screen reads them.
+  screen that reads them, and they move above the screens when a second screen reads them. The
+  section hands the store to the page for the notice of a kvmd below the floor, which reads it and
+  writes nothing.
+- A notice known when the first HTML is drawn goes first in the body, as the demo's does, and one
+  known only once the device answers goes last, so it moves nothing as it comes.
 - Where the socket stands is its own value beside the store, so any screen can show that the
   values may be out of date.
 - The page pings every 5 seconds and counts a socket closed when a pong has not come in 10. It
@@ -66,6 +70,8 @@ Option A.
   screen, and becomes one notice for the whole page once screens below it add controls, so a
   visitor sees it before acting on a value that may be stale. While it shows, it moves the Device
   section's values and the theme switch below it down.
+- The foot of the body moves down as sections arrive, so a notice drawn there sits further from
+  the top with each screen.
 - kvmd sends every part's whole state and every `info` field to each new socket, a device with no
   Switch and no fan included, so no part stops coming while kvmd stays the same. A kvmd that
   stopped sending one would leave each later socket short of holding, and the page would say its

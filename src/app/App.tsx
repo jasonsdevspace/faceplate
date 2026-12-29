@@ -10,6 +10,7 @@ import {
 } from '@jasonsdevspace/design-kit/react';
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
+import { isBelow, LOADED_OLD, OLD_TITLE, oldText } from './floor.ts';
 import { type DeviceInfo, hostOf, type KvmdClient, SessionEnded, versionOf } from './kvmd.ts';
 import {
     browserPage,
@@ -44,6 +45,12 @@ interface Props {
     readonly client: KvmdClient;
     /** Opens PiKVM's login, once kvmd says the session has ended. */
     readonly openLogin: () => void;
+}
+
+/** The Device section's props: the page's, and where it hands the store each load fills. */
+interface DeviceProps extends Props {
+    /** Handed null as each load starts, and the store once a load fills it. */
+    readonly onStore: (store: DeviceStore | null) => void;
 }
 
 /** The two facts the Device section shows, as a description list. */
@@ -100,7 +107,23 @@ const OutOfDate = ({ link }: { readonly link: LinkState }) => {
     ) : null;
 };
 
-const Device = ({ client, openLogin }: Props) => {
+/**
+ * The warning shown while the device's kvmd is below the lowest supported, read from the store, so
+ * it follows the version the Device section shows. It is drawn last in the body, below everything
+ * already on screen, so it moves nothing as it comes or goes. It is no live region, since it comes
+ * with the device's values as the page draws them, and its heading is how a visitor finds it.
+ */
+const OldKvmd = ({ store }: { readonly store: DeviceStore }) => {
+    const { info } = useSyncExternalStore(store.subscribe, store.get, store.get);
+    const version = versionOf(info);
+    return version !== undefined && isBelow(version) ? (
+        <Callout tone="warning" title={OLD_TITLE} headingLevel={2}>
+            <p>{oldText(version)}</p>
+        </Callout>
+    ) : null;
+};
+
+const Device = ({ client, openLogin, onStore }: DeviceProps) => {
     const [loaded, setLoaded] = useState<Loaded>({ state: 'loading', again: false });
     // Each press of Try again counts, and starts the load again.
     const [attempt, setAttempt] = useState(0);
@@ -124,6 +147,7 @@ const Device = ({ client, openLogin }: Props) => {
         const controller = new AbortController();
         const { signal } = controller;
         loading.current = true;
+        onStore(null);
         setLoaded((now) => ({
             state: 'loading',
             again: now.state !== 'loading' || now.again,
@@ -142,7 +166,8 @@ const Device = ({ client, openLogin }: Props) => {
                 const link = createLink();
                 ended.current = true;
                 setLoaded({ state: 'loaded', store, link });
-                if (asked) say('Device loaded.');
+                if (asked) say(isBelow(versionOf(info)) ? LOADED_OLD : 'Device loaded.');
+                onStore(store);
                 retrying.current = false;
                 keepLive(
                     client,
@@ -167,7 +192,7 @@ const Device = ({ client, openLogin }: Props) => {
             }
         );
         return () => controller.abort();
-    }, [client, openLogin, say, attempt]);
+    }, [client, openLogin, onStore, say, attempt]);
 
     const tryAgain = () => {
         retrying.current = true;
@@ -218,10 +243,13 @@ const Device = ({ client, openLogin }: Props) => {
 
 /**
  * The page: design-kit's app frame, with the device's section and the theme switch in its body. A
- * `notice` is drawn first in the body, as the demo draws its own.
+ * `notice` is drawn first in the body, as the demo draws its own, since it is known when the first
+ * HTML is drawn. The notice for a kvmd below the floor is known only once the device answers, so it
+ * is drawn last, from the store the Device section hands up, and moves nothing as it comes.
  */
 export const App = ({ notice, ...props }: Props & { readonly notice?: ReactNode }) => {
     const theme = useRef<HTMLDivElement>(null);
+    const [store, setStore] = useState<DeviceStore | null>(null);
     useEffect(() => (theme.current ? attachThemeSwitch(theme.current) : undefined), []);
     return (
         <StatusProvider>
@@ -232,7 +260,7 @@ export const App = ({ notice, ...props }: Props & { readonly notice?: ReactNode 
                 </header>
                 <main id="main-content" tabIndex={0} className="dk-app-body">
                     {notice}
-                    <Device {...props} />
+                    <Device {...props} onStore={setStore} />
                     <div ref={theme}>
                         <ThemeSwitch
                             waits
@@ -240,6 +268,7 @@ export const App = ({ notice, ...props }: Props & { readonly notice?: ReactNode 
                             note="Your choice is saved in this browser."
                         />
                     </div>
+                    {store ? <OldKvmd store={store} /> : null}
                 </main>
             </div>
         </StatusProvider>

@@ -1,7 +1,7 @@
 {
     "extends": "../../demo/tsconfig.json",
     "compilerOptions": {
-        "types": ["node"],
+        "types": ["node", "vite/client"],
         "allowJs": true
     },
     "include": ["*.ts"]

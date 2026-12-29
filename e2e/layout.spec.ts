@@ -8,6 +8,7 @@ import {
     expect,
     expectShown,
     infoWithHost,
+    infoWithVersion,
     NOTICE,
     relaySocket,
     SHOWN,
@@ -49,6 +50,14 @@ const overflow = (page: Page) =>
         return found;
     });
 
+/** A kvmd below the floor, and the title of the notice it shows. */
+const OLD_KVMD = '4.99';
+const OLD_TITLE = "This PiKVM's kvmd is older than Faceplate supports";
+
+/** Answers `/api/info` with the body given, leaving the event socket to whatever else holds it. */
+const answerInfoOnly = (page: Page, body: string) =>
+    page.route('**/api/info', (route) => route.fulfill({ contentType: 'application/json', body }));
+
 const LONG_HOST = 'pikvm-with-a-host-name-far-longer-than-any-screen-is-wide-in-the-lab';
 
 /** A host name of one label of 40 letters, which has no place to break. */
@@ -88,14 +97,19 @@ test.describe('the fit with the warning shown', () => {
             test(`${width} pixels, ${times}x text`, async ({ page }) => {
                 await page.setViewportSize({ width, height: 800 });
                 let down = false;
-                const sockets = await relaySocket(page, () => down);
+                // A kvmd below the floor, so the notice for it shows beside the warning.
+                const sockets = await relaySocket(page, () => down, OLD_KVMD);
+                await answerInfoOnly(page, infoWithVersion(OLD_KVMD));
                 await page.goto('./');
                 await textSize(page, times);
-                await expectShown(page, SHOWN.v4plus);
+                await expectShown(page, { host: SHOWN.v4plus.host, kvmd: OLD_KVMD });
                 down = true;
                 await expect.poll(() => sockets.length).toBe(1);
                 await sockets[0]?.route.close();
                 await expect(warningOf(page)).toBeVisible();
+                const floor = page.locator('.dk-app-body > :last-child');
+                await expect(floor).toContainText(OLD_TITLE);
+                await expect(page.locator('section').locator(warningOf(page))).toBeVisible();
                 expect(await overflow(page)).toEqual([]);
             });
 });
