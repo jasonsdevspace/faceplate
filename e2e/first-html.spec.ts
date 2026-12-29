@@ -27,7 +27,7 @@ import {
  */
 
 const WAITING = 'Loading Faceplate.';
-const RELOAD = 'Faceplate is slow to load. Reload the page.';
+const RELOAD = 'Slow to load. Reload the page.';
 const NOSCRIPT = 'Faceplate needs JavaScript. Turn it on in this browser and reload the page.';
 
 /**

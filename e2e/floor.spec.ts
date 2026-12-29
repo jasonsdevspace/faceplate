@@ -16,6 +16,7 @@ import {
     SHOWN,
     SOCKET,
     test,
+    textSize,
     warningOf,
     writesOf,
 } from './support.ts';
@@ -77,11 +78,6 @@ const loadAt = async (page: Page, version: string) => {
 };
 
 const noticeOf = (page: Page) => page.locator('.dk-callout', { hasText: TITLE });
-
-const textSize = (page: Page, times: number) =>
-    page.evaluate((size) => {
-        document.documentElement.style.fontSize = `${size * 100}%`;
-    }, times);
 
 test.describe('the notice for a kvmd below the floor', () => {
     for (const [version, shows] of [

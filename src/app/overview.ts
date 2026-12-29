@@ -17,7 +17,7 @@ export interface Value {
     readonly text?: string | undefined;
     /** Words an owner or kvmd wrote, which a translator leaves alone. */
     readonly own?: boolean | undefined;
-    /** Whether the badge follows the words, as the version's does, so speech reads the version first. */
+    /** Whether the badge follows the words, as the version's does, so speech reads it first. */
     readonly badgeAfter?: boolean | undefined;
 }
 
@@ -60,7 +60,7 @@ export const RECONNECTING = 'Faceplate is reconnecting';
  * The first HTML's reload line, which stands in the Model room until the device answers, so the
  * room's copy holds it.
  */
-export const STALLED = 'Faceplate is slow to load. Reload the page.';
+export const STALLED = 'Slow to load. Reload the page.';
 
 /** kvmd's platform models, from the configs it ships for each. */
 const MODELS: Readonly<Record<string, string>> = {
@@ -110,9 +110,9 @@ export const uptimeWords = (total: number): string => {
 };
 
 /**
- * Throttling flags now and since the device started, as kvmd parses them, any of `names` counting,
- * or undefined for a flag kvmd left out. Where kvmd sends `ignore_past`, as it does on the CM4-based
- * V4 boards whose past flags it treats as false readings, the past is neither needed nor read.
+ * kvmd's parsed flags now and since the device started, any of `names` counting, or undefined for
+ * a flag kvmd left out. Where kvmd sends `ignore_past` true, as it does on the CM4-based V4 boards
+ * whose past flags it treats as false readings, the past is neither needed nor read.
  */
 const flags = (info: unknown, ...names: string[]) => {
     const parsed = (name: string, when: string) =>
@@ -244,8 +244,8 @@ const lightValue = (state: DeviceState, name: 'power' | 'hdd'): Value | undefine
 };
 
 /**
- * The version, with a badge after it below the floor, read as "4.99, Older than supported". It reads
- * `isBelow`, as the notice for an old kvmd does, so the two never disagree.
+ * The version, with a badge after it below the floor, read as "4.99, Older than supported". It
+ * reads `isBelow`, as the notice for an old kvmd does, so the two never disagree.
  */
 const versionValue = (info: unknown): Value => {
     const version = versionOf(info);
@@ -300,6 +300,9 @@ export const SECTIONS: readonly [Section, Section, Section, Section] = [
             },
             {
                 term: 'Uptime',
+                // kvmd polls the uptime every 5 seconds and sends each reading as an `info` event,
+                // which replaces the store's, so the row counts on with the device and keeps no
+                // clock of its own.
                 read: ({ info }) => {
                     const total = number(field(info, 'uptime', 'total'));
                     return total === undefined ? UNKNOWN : { text: uptimeWords(total) };
@@ -381,7 +384,7 @@ export const ALERTS = {
 
 type Alert = keyof typeof ALERTS;
 
-/** The order alerts said together take, cause first, since too little power can cause throttling. */
+/** The order of alerts said together, cause first, since too little power can cause throttling. */
 const ALERT_ORDER: readonly Alert[] = ['undervoltage', 'throttling', 'fanFailed', 'fanUnread'];
 
 /** How long an alert stays off before its next start is said again, in milliseconds. */
@@ -406,9 +409,10 @@ const alertsIn = (state: DeviceState): Readonly<Record<Alert, boolean | undefine
  * the status line. kvmd polls the health and the fan apart, so two starts can come in two changes
  * a few milliseconds apart: each start joins the pending set, and the line is built from it once
  * the words have settled, leaving out any that has ended meanwhile. A value's first arrival says
- * nothing, nor does a whole state that brings the same value again, nor an end. An alert said once
- * is said again only after it has stayed off for `REARM`, so a supply that flickers is said once.
- * It hands back the function that stops watching.
+ * nothing, nor does a whole state that brings the same value again, nor an end. An alert counts as
+ * said only once a line holds it, and a start after that is said only once the alert has stayed off
+ * for `REARM`, so a supply that flickers is said once, while one that started and ended before its
+ * line was said is said at its next start. It hands back the function that stops watching.
  */
 export const sayAlerts = (
     store: {
@@ -420,12 +424,18 @@ export const sayAlerts = (
 ) => {
     let before = alertsIn(store.get());
     const offSince = new Map<Alert, number>();
+    // The alerts a line has held, each until it has stayed off for `REARM`.
     const said = new Set<Alert>();
     const pending = new Set<Alert>();
     const line = () => {
         const holding = alertsIn(store.get());
         const words = ALERT_ORDER.filter((alert) => pending.has(alert) && holding[alert] === true);
         pending.clear();
+        for (const alert of words) {
+            said.add(alert);
+            // Its clock starts at its next end, so an end from before it was said never counts.
+            offSince.delete(alert);
+        }
         return words.length === 0
             ? null
             : `Warning: ${words.map((alert) => ALERTS[alert]).join(' ')}`;
@@ -436,14 +446,13 @@ export const sayAlerts = (
             if (before[alert] === true && after[alert] === false) offSince.set(alert, now());
             if (before[alert] !== false || after[alert] !== true) return false;
             const off = offSince.get(alert);
-            return !said.has(alert) || (off !== undefined && now() - off >= REARM);
+            if (said.has(alert) && (off === undefined || now() - off < REARM)) return false;
+            said.delete(alert);
+            return true;
         });
         before = after;
         if (starting.length === 0) return;
-        for (const alert of starting) {
-            said.add(alert);
-            pending.add(alert);
-        }
+        for (const alert of starting) pending.add(alert);
         say(line, { settle: SETTLE });
     });
 };

@@ -26,6 +26,7 @@ import {
     switchReady,
     TERMS,
     test,
+    textSize,
     valuesOf,
     warningOf,
 } from './support.ts';
@@ -42,12 +43,6 @@ const holdInfo = async (page: Page) => {
     });
     return () => release();
 };
-
-/** Sets the page's text size as a browser's setting does, by the root's font size. */
-const textSize = (page: Page, times: number) =>
-    page.evaluate((size) => {
-        document.documentElement.style.fontSize = `${size * 100}%`;
-    }, times);
 
 /** Whatever scrolls sideways or clips a description, by its name. */
 const overflow = (page: Page) =>
@@ -238,44 +233,6 @@ const places = async (page: Page) => {
     return boxes;
 };
 
-test.describe('nothing moves as the values come', () => {
-    for (const [name, profile] of Object.entries(PROFILES))
-        for (const width of [320, 1280])
-            for (const times of [1, 2])
-                test(`${name}, at ${width} pixels and ${times}x text`, async ({ page }) => {
-                    await page.setViewportSize({ width, height: 800 });
-                    const releaseSocket = await holdSocket(page, profile.events);
-                    let releaseInfo = () => {};
-                    const info = new Promise<void>((resolve) => {
-                        releaseInfo = resolve;
-                    });
-                    await page.route('**/api/info', async (route) => {
-                        await info;
-                        await route.fulfill({
-                            contentType: 'application/json',
-                            body: profile.info,
-                        });
-                    });
-                    await page.goto('./');
-                    await textSize(page, times);
-                    await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
-                    await expect(
-                        page.getByText('Loading Faceplate.', { exact: true })
-                    ).toBeVisible();
-                    const before = await places(page);
-                    expect(before).toHaveLength(6);
-
-                    releaseInfo();
-                    await expectShown(page, profile.device);
-                    await expect(valuesOf(sectionOf(page, 'Services'))).toHaveText(['Loading.']);
-                    expect(await places(page)).toEqual(before);
-
-                    releaseSocket();
-                    await expectOverview(page, profile.overview);
-                    expect(await places(page)).toEqual(before);
-                });
-});
-
 /** WCAG's text spacing, on every element, by a sheet the page adopts, which its policy allows. */
 const textSpacing = (page: Page) =>
     page.evaluate(() => {
@@ -285,6 +242,50 @@ const textSpacing = (page: Page) =>
         );
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     });
+
+test.describe('nothing moves as the values come', () => {
+    for (const [name, profile] of Object.entries(PROFILES))
+        for (const width of [320, 1280])
+            for (const times of [1, 2])
+                for (const spaced of [false, true])
+                    test(`${name}, at ${width} pixels and ${times}x text${spaced ? ', under WCAG text spacing' : ''}`, async ({
+                        page,
+                    }) => {
+                        await page.setViewportSize({ width, height: 800 });
+                        const releaseSocket = await holdSocket(page, profile.events);
+                        let releaseInfo = () => {};
+                        const info = new Promise<void>((resolve) => {
+                            releaseInfo = resolve;
+                        });
+                        await page.route('**/api/info', async (route) => {
+                            await info;
+                            await route.fulfill({
+                                contentType: 'application/json',
+                                body: profile.info,
+                            });
+                        });
+                        await page.goto('./');
+                        await textSize(page, times);
+                        if (spaced) await textSpacing(page);
+                        await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
+                        await expect(
+                            page.getByText('Loading Faceplate.', { exact: true })
+                        ).toBeVisible();
+                        const before = await places(page);
+                        expect(before).toHaveLength(6);
+
+                        releaseInfo();
+                        await expectShown(page, profile.device);
+                        await expect(valuesOf(sectionOf(page, 'Services'))).toHaveText([
+                            'Loading.',
+                        ]);
+                        expect(await places(page)).toEqual(before);
+
+                        releaseSocket();
+                        await expectOverview(page, profile.overview);
+                        expect(await places(page)).toEqual(before);
+                    });
+});
 
 test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing, on the first load', async ({
     page,

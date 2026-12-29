@@ -147,10 +147,10 @@ test.describe('the device kept live', () => {
                 await expect(room, name).toHaveAttribute('aria-busy', 'true');
         }
         // The warning that comes with the lost link moves what is below it, as record 10 says, so
-        // what holds still is the distance from the Health heading to the theme switch.
-        const health = page.getByRole('heading', { name: 'Health' });
+        // what holds still is the distance from the first term, Model, to the theme switch.
+        const model = page.getByRole('term').first();
         const span = async () =>
-            ((await theme.boundingBox())?.y ?? 0) - ((await health.boundingBox())?.y ?? 0);
+            ((await theme.boundingBox())?.y ?? 0) - ((await model.boundingBox())?.y ?? 0);
         const before = await span();
         expect(before).toBeGreaterThan(0);
 

@@ -315,3 +315,9 @@ export const alertOf = (page: Page) => page.getByRole('alert');
 
 /** The screen's status line, which design-kit's `StatusProvider` draws. */
 export const statusLineOf = (page: Page) => page.getByRole('log');
+
+/** Sets the page's text size as a browser's setting does, by the root's font size. */
+export const textSize = (page: Page, times: number) =>
+    page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size * 100}%`;
+    }, times);

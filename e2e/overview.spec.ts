@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, WebSocketRoute } from '@playwright/test';
 
 import { CURRENT, OUT_OF_DATE } from '../src/app/live.ts';
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
@@ -13,6 +13,7 @@ import {
     SHOWN,
     SOCKET,
     test,
+    textSize,
     valuesOf,
 } from './support.ts';
 
@@ -74,7 +75,9 @@ const careBody = (fan: unknown) => {
     return JSON.stringify({ ...body, result: { ...body.result, fan } });
 };
 
-/** Answers `/api/info` with what `body` hands back at each load, and holds the socket with pongs. */
+/**
+ * Answers `/api/info` with what `body` hands back at each load, and holds the socket with pongs.
+ */
 const answerEach = async (page: Page, body: () => string) => {
     await page.routeWebSocket(SOCKET, (socket) => {
         socket.onMessage((message) => {
@@ -87,11 +90,6 @@ const answerEach = async (page: Page, body: () => string) => {
     );
 };
 
-const textSize = (page: Page, times: number) =>
-    page.evaluate((size) => {
-        document.documentElement.style.fontSize = `${size * 100}%`;
-    }, times);
-
 /**
  * Every piece of every value that lies outside its room's box, and every value taller than its
  * room's copy, by its words. The room lays its children side by side and shows only the last, so a
@@ -103,8 +101,8 @@ const outOfRoom = (page: Page) =>
         const found: string[] = [];
         for (const room of document.querySelectorAll('main .dk-room')) {
             const box = room.getBoundingClientRect();
-            // The room's grid stretches the copy to the taller of the two, so a value taller than its
-            // copy is one whose room is taller with it than with the copy alone.
+            // The room's grid stretches the copy to the taller of the two, so a value taller than
+            // its copy is one whose room is taller with it than with the copy alone.
             const alone = (value: Element) => {
                 if (!(value instanceof HTMLElement)) return box.height;
                 value.style.display = 'none';
@@ -192,6 +190,27 @@ test.describe('the badges and their words', () => {
             });
 });
 
+/** The socket's `health`, with undervoltage now. */
+const underpowered = () => {
+    const health = sentField('health');
+    const throttling = structuredClone(health['throttling']);
+    return {
+        ...health,
+        throttling: {
+            ...(typeof throttling === 'object' ? throttling : {}),
+            parsed_flags: {
+                undervoltage: { now: true, past: true },
+                throttled: { now: false, past: false },
+                freq_capped: { now: false, past: false },
+            },
+        },
+    };
+};
+
+/** The joined line for undervoltage and a failed fan. */
+const POWER_AND_FAN =
+    "Warning: The PiKVM is getting too little power. The PiKVM's fan has stopped working.";
+
 test.describe('the alerts in the page', () => {
     test('says two dangers that start moments apart as one line, cause first, beside the line that the link is back, with focus where it was', async ({
         page,
@@ -214,31 +233,15 @@ test.describe('the alerts in the page', () => {
         await expect
             .poll(() => sockets[1]?.pongs ?? 0, { timeout: 10_000 })
             .toBeGreaterThanOrEqual(2);
-        const health = sentField('health');
-        const throttling = structuredClone(health['throttling']);
-        Object.assign(health, {
-            throttling: {
-                ...(typeof throttling === 'object' ? throttling : {}),
-                parsed_flags: {
-                    undervoltage: { now: true, past: true },
-                    throttled: { now: false, past: false },
-                    freq_capped: { now: false, past: false },
-                },
-            },
-        });
-        sockets[1]?.route.send(JSON.stringify({ event_type: 'info', event: { health } }));
+        sockets[1]?.route.send(
+            JSON.stringify({ event_type: 'info', event: { health: underpowered() } })
+        );
         await page.waitForTimeout(10);
         sockets[1]?.route.send(
             JSON.stringify({ event_type: 'info', event: { fan: FANS.failed.fan } })
         );
 
-        await expect
-            .poll(() => saidOf(page))
-            .toEqual([
-                OUT_OF_DATE,
-                CURRENT,
-                "Warning: The PiKVM is getting too little power. The PiKVM's fan has stopped working.",
-            ]);
+        await expect.poll(() => saidOf(page)).toEqual([OUT_OF_DATE, CURRENT, POWER_AND_FAN]);
         await expect(valuesOf(sectionOf(page, 'Health'))).toHaveText([
             '38 °C',
             '20% of 1.8 GB',
@@ -250,6 +253,52 @@ test.describe('the alerts in the page', () => {
         // Past the settle, so a second line for either would have been said by now.
         await page.waitForTimeout(700);
         expect(await saidOf(page)).toHaveLength(3);
+    });
+    test('says the alerts and the line that the link is back when they come in the same moment', async ({
+        page,
+    }) => {
+        await recordSaid(page);
+        const sockets: WebSocketRoute[] = [];
+        let down = false;
+        // Each socket answers its pings. The first sends the profile's whole states, and the one
+        // that reopens sends them with undervoltage now, then a failed fan 10 milliseconds later,
+        // so both alerts start as the link says it is back.
+        await page.routeWebSocket(SOCKET, (socket) => {
+            if (down) {
+                void socket.close();
+                return;
+            }
+            sockets.push(socket);
+            socket.onMessage((message) => {
+                if (typeof message === 'string' && message.includes('"ping"'))
+                    socket.send(JSON.stringify({ event_type: 'pong', event: {} }));
+            });
+            const again = sockets.length > 1;
+            for (const { event_type, event } of v4plus.events)
+                socket.send(
+                    JSON.stringify(
+                        again && event_type === 'info' && 'health' in event
+                            ? { event_type, event: { ...event, health: underpowered() } }
+                            : { event_type, event }
+                    )
+                );
+            if (again)
+                setTimeout(() => {
+                    socket.send(
+                        JSON.stringify({ event_type: 'info', event: { fan: FANS.failed.fan } })
+                    );
+                }, 10);
+        });
+        await page.goto('./');
+        await expectShown(page, SHOWN.v4plus);
+        await expect.poll(() => sockets.length).toBe(1);
+        down = true;
+        await sockets[0]?.close();
+        await expect.poll(() => saidOf(page), { timeout: 15_000 }).toEqual([OUT_OF_DATE]);
+        down = false;
+        await expect
+            .poll(() => saidOf(page), { timeout: 15_000 })
+            .toEqual([OUT_OF_DATE, CURRENT, POWER_AND_FAN]);
     });
 });
 

@@ -496,6 +496,14 @@ describe('the uptime', () => {
     ])('%i seconds reads %s', (total, expected) => {
         expect(uptimeWords(total)).toBe(expected);
     });
+
+    it('reads each uptime kvmd sends after the first', () => {
+        const uptime = SECTIONS[0].terms.find(({ term }) => term === 'Uptime');
+        const store = createDeviceStore();
+        store.apply('info', { uptime: { total: 60 } });
+        store.apply('info', { uptime: { total: 3600 } });
+        expect(uptime?.read(store.get())).toEqual({ text: '1 hour' });
+    });
 });
 
 /**
@@ -549,12 +557,31 @@ describe('the alerts', () => {
         return { store, heard, after };
     };
 
-    it('says nothing for a first value, a repeat or an end', () => {
+    /** A watch over a store that holds `first` before the watch starts, if anything. */
+    const watchFrom = (first?: ReturnType<typeof health>) => {
         const store = createDeviceStore();
+        if (first !== undefined) store.apply('info', first);
         const { heard, say } = statusLine();
         sayAlerts(store, say);
+        return { store, heard };
+    };
+
+    it('says nothing for a first value', () => {
+        const { store, heard } = watchFrom();
         store.apply('info', health(true));
+        vi.advanceTimersByTime(SETTLE);
+        expect(heard).toEqual([]);
+    });
+
+    it('says nothing for a whole state that brings the same value again', () => {
+        const { store, heard } = watchFrom(health(true));
         store.apply('info', health(true));
+        vi.advanceTimersByTime(SETTLE);
+        expect(heard).toEqual([]);
+    });
+
+    it('says nothing for an end', () => {
+        const { store, heard } = watchFrom(health(true));
         store.apply('info', health(false));
         vi.advanceTimersByTime(SETTLE);
         expect(heard).toEqual([]);
@@ -611,6 +638,28 @@ describe('the alerts', () => {
             `Warning: ${ALERTS.undervoltage}`,
             `Warning: ${ALERTS.undervoltage}`,
         ]);
+    });
+
+    it('counts the time off from the end, however long ago the alert was said', () => {
+        const { store, heard, after } = watch();
+        store.apply('info', health(true));
+        after(10 * 60 * 1000);
+        store.apply('info', health(false));
+        after(1000);
+        store.apply('info', health(true));
+        after(SETTLE);
+        expect(heard).toEqual([`Warning: ${ALERTS.undervoltage}`]);
+    });
+
+    it('says a start whose line it left out, at its next start', () => {
+        const { store, heard, after } = watch();
+        store.apply('info', health(true));
+        after(10);
+        store.apply('info', health(false));
+        after(SETTLE + 10_000);
+        store.apply('info', health(true));
+        after(SETTLE);
+        expect(heard).toEqual([`Warning: ${ALERTS.undervoltage}`]);
     });
 
     it('says a fan that cannot be read in words of its own', () => {

@@ -20,6 +20,7 @@ import {
     statusLineOf,
     switchReady,
     test,
+    textSize,
     valuesOf,
 } from './support.ts';
 
@@ -117,41 +118,48 @@ test.describe('when the API cannot be reached', () => {
         await expect(statusLineOf(page)).toContainText('Device loaded.');
     });
 
-    test('says what happened in the first value of each section below the Device section, and moves nothing', async ({
-        page,
-    }) => {
-        let fail = () => {};
-        const failed = new Promise<void>((resolve) => {
-            fail = resolve;
+    for (const [width, times] of [
+        [320, 1],
+        [320, 2],
+        [1280, 1],
+    ] as const)
+        test(`says what happened in the first value of each section below the Device section, and moves nothing, at ${width} pixels and ${times}x text`, async ({
+            page,
+        }) => {
+            await page.setViewportSize({ width, height: 800 });
+            let fail = () => {};
+            const failed = new Promise<void>((resolve) => {
+                fail = resolve;
+            });
+            await page.route('**/api/info', async (route) => {
+                await failed;
+                await route.abort();
+            });
+            await page.goto('./');
+            await textSize(page, times);
+            const theme = page.getByRole('radio', { name: 'System' });
+            await expect(theme).toBeVisible();
+            await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
+            // The failure callout moves what is below it, as it did before these sections, so what
+            // holds still is the distance from the first term, Model, to the theme switch.
+            const model = page.getByRole('term').first();
+            const span = async () =>
+                ((await theme.boundingBox())?.y ?? 0) - ((await model.boundingBox())?.y ?? 0);
+            const before = await span();
+            expect(before).toBeGreaterThan(0);
+            fail();
+            await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+            const unreached = {
+                Health: [UNREACHED, 'Not known', 'Not known', 'Not known', 'Not known'],
+                Services: [UNREACHED, 'Not known', 'Not known', 'Not known'],
+                'Computer lights': [UNREACHED, 'Not known'],
+            };
+            await expectOverview(page, unreached);
+            // The Device section's callout says why, so its own values stay empty.
+            await expect(valuesOf(sectionOf(page, 'Device'))).toHaveCount(0);
+            await expect(page.locator('main [aria-busy]')).toHaveCount(0);
+            expect(await span()).toBe(before);
         });
-        await page.route('**/api/info', async (route) => {
-            await failed;
-            await route.abort();
-        });
-        await page.goto('./');
-        const theme = page.getByRole('radio', { name: 'System' });
-        await expect(theme).toBeVisible();
-        await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
-        // The failure callout moves what is below it, as it did before these sections, so what
-        // holds still is the distance from the Health heading to the theme switch.
-        const health = page.getByRole('heading', { name: 'Health' });
-        const span = async () =>
-            ((await theme.boundingBox())?.y ?? 0) - ((await health.boundingBox())?.y ?? 0);
-        const before = await span();
-        expect(before).toBeGreaterThan(0);
-        fail();
-        await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
-        const unreached = {
-            Health: [UNREACHED, 'Not known', 'Not known', 'Not known', 'Not known'],
-            Services: [UNREACHED, 'Not known', 'Not known', 'Not known'],
-            'Computer lights': [UNREACHED, 'Not known'],
-        };
-        await expectOverview(page, unreached);
-        // The Device section's callout says why, so its own values stay empty.
-        await expect(valuesOf(sectionOf(page, 'Device'))).toHaveCount(0);
-        await expect(page.locator('main [aria-busy]')).toHaveCount(0);
-        expect(await span()).toBe(before);
-    });
 
     test('shows the failure and Try again once an answer that never comes passes its deadline, before the reload line', async ({
         page,
@@ -169,7 +177,7 @@ test.describe('when the API cannot be reached', () => {
         await expect(
             page
                 .getByRole('status', { includeHidden: true })
-                .getByText('Faceplate is slow to load.', { exact: false })
+                .getByText('Slow to load.', { exact: false })
         ).toHaveCount(0);
         await page.unrouteAll({ behavior: 'ignoreErrors' });
     });

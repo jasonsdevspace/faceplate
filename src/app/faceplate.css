@@ -9,10 +9,10 @@
 }
 
 /*
- * The badge for a state that needs care and for one that is a danger, in design-kit's tones on the
- * page's ground, as design-kit's badge section says a page sets them. Both are set together, since
- * either alone leaves the ground's color as the text's. The words say the state, so the color only
- * adds to them.
+ * A badge for a state that needs care and one for a danger, in design-kit's warning and danger
+ * tones with the page's ground as the text. design-kit's reference asks a page that sets a badge's
+ * ground to set its text too, so the two are chosen as a pair, and the page's ground on either tone
+ * holds 6.3 to 1 or more in both themes. The words say the state, so the color only adds to them.
  */
 :where(.fp-warning) {
     --dk-badge-ground: var(--dk-warning);

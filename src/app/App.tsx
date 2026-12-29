@@ -113,19 +113,27 @@ const Shown = ({ value }: { readonly value: Value }) => {
 };
 
 /**
- * A room's copy. Where it holds the reload line it is drawn in the status's own markup, and where
- * it holds a badge in the badge's, so the room is as tall as what it sizes under every font and
- * text setting, WCAG's text spacing included.
+ * A room's copy. Where it holds the reload line it is drawn in the status's own markup, where it
+ * holds a badge in the badge's, and in a room that also holds a loading line in that line's own
+ * paragraph, so the room is as tall as what it sizes under every font and text setting, WCAG's
+ * text spacing included.
  */
-const Copy = ({ words }: { readonly words: string | Value }) => {
+const Copy = ({
+    words,
+    line,
+}: {
+    readonly words: string | Value;
+    /** Whether the room also holds a loading line. */
+    readonly line: boolean;
+}) => {
     if (typeof words !== 'string') return <Shown value={words} />;
-    return words === STALLED ? (
-        <div className="dk-waiting">
-            <p className="dk-loading">{STALLED}</p>
-        </div>
-    ) : (
-        words
-    );
+    if (words === STALLED)
+        return (
+            <div className="dk-waiting">
+                <p className="dk-loading">{STALLED}</p>
+            </div>
+        );
+    return line ? <p className="dk-loading">{words}</p> : words;
 };
 
 /** Where the load stands, for every section's values. */
@@ -168,15 +176,24 @@ interface Missing {
     readonly lead?: ReactNode;
     /** The loading line, in the section's first room while its values are on their way. */
     readonly line?: string | undefined;
-    /** Whether a failed load leaves the section's values saying why, as below the Device section. */
+    /**
+     * Whether a failed load leaves the section's values saying why, as it does below the Device
+     * section.
+     */
     readonly unread?: boolean;
+    /**
+     * Whether the section's first room holds a loading line at any stage, so its copy is drawn in
+     * the line's markup from the first HTML on.
+     */
+    readonly lined?: boolean;
 }
 
 /**
  * One term and its value. The `dd` holds a room with the copy of the longest words the value can
- * take, kept once the value comes so the row keeps its height, as design-kit#1724 will let a page
- * ask for. While the value is on its way the room is busy, unless it holds the first HTML's
- * statuses, since design-kit keeps a status out of a busy part.
+ * take, and the copy stays once the value comes, where design-kit's reference takes it out, since a
+ * value shorter than its copy would pull everything below it up. While the value is on its way the
+ * room is busy, unless it holds the first HTML's statuses, since design-kit keeps a status out of a
+ * busy part.
  */
 const Row = ({
     term,
@@ -212,7 +229,7 @@ const Row = ({
             <dd>
                 <div className="dk-room" aria-busy={busy ? true : undefined}>
                     <div className="dk-room-copy" aria-hidden="true" inert>
-                        <Copy words={term.longest} />
+                        <Copy words={term.longest} line={first && missing.lined === true} />
                     </div>
                     {value === undefined ? instead() : <Shown value={value} />}
                 </div>
@@ -255,7 +272,7 @@ const Part = ({
     return (
         <section aria-labelledby={heading}>
             <h2 id={heading}>{section.title}</h2>
-            <Facts section={section} stage={stage} missing={{ line, unread: true }} />
+            <Facts section={section} stage={stage} missing={{ line, unread: true, lined: true }} />
         </section>
     );
 };
