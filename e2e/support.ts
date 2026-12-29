@@ -1,5 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test as base, type WebSocketRoute } from '@playwright/test';
+import {
+    expect,
+    type Locator,
+    type Page,
+    test as base,
+    type WebSocketRoute,
+} from '@playwright/test';
 
 import { LOST_TITLE } from '../src/app/live.ts';
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
@@ -11,7 +17,7 @@ export const DEMO = 'http://localhost:4174/faceplate/';
 /** What the demo's notice says, word for word, and its switch's label and choices. */
 export const NOTICE = {
     heading: 'This demo shows recorded data',
-    text: 'Faceplate runs on a PiKVM, a small device that lets you use another computer from a browser. None is connected here. The data under Device was recorded from two real PiKVMs, with their names and addresses replaced.',
+    text: 'Faceplate runs on a PiKVM, a small device that lets you use another computer from a browser. None is connected here. What this page shows was recorded from two real PiKVMs, with their names and addresses replaced.',
     label: 'Recorded from',
     v4plus: 'PiKVM V4 Plus',
     v2: 'DIY PiKVM V2',
@@ -46,7 +52,7 @@ export const answerInfo = async (page: Page, body: string) => {
     return answered;
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+export const isObject = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null;
 
 /**
@@ -140,11 +146,84 @@ export const saidOf = (page: Page) => page.evaluate((): unknown => Reflect.get(w
 /** The warning that the values may be out of date. */
 export const warningOf = (page: Page) => page.locator('.dk-callout', { hasText: LOST_TITLE });
 
-/** What each profile's page shows. */
+/** What the Device section shows of a device, each value as a visitor reads it. */
+export interface DeviceShown {
+    readonly model: string;
+    readonly board: string;
+    readonly host: string;
+    readonly kvmd: string;
+    readonly uptime: string;
+}
+
+/** What each profile's Device section shows. */
 export const SHOWN = {
-    v2: { host: v2.http['/api/info'].body.result.node.host, kvmd: '4.248' },
-    v4plus: { host: v4plus.http['/api/info'].body.result.node.host, kvmd: '4.248' },
-};
+    v2: {
+        model: 'PiKVM V2',
+        board: 'Raspberry Pi 4',
+        host: v2.http['/api/info'].body.result.node.host,
+        kvmd: '4.248',
+        uptime: '50 minutes',
+    },
+    v4plus: {
+        model: 'PiKVM V4 Plus',
+        board: 'Raspberry Pi 4',
+        host: v4plus.http['/api/info'].body.result.node.host,
+        kvmd: '4.248',
+        uptime: '49 minutes',
+    },
+} as const satisfies Record<string, DeviceShown>;
+
+/** The terms of each section below the Device section, in order. */
+export const TERMS = {
+    Health: ['CPU temperature', 'Memory in use', 'Undervoltage', 'Throttling', 'Fan'],
+    Services: ['Video stream', 'Keyboard', 'Mouse', 'Virtual drive'],
+    'Computer lights': ['Power light', 'Drive light'],
+} as const;
+
+export type SectionName = keyof typeof TERMS;
+
+/** The sections below the Device section, in order. */
+export const SECTION_NAMES: readonly SectionName[] = ['Health', 'Services', 'Computer lights'];
+
+/** The values of each section below the Device section, in the order of its terms. */
+export type OverviewShown = { readonly [Name in SectionName]: readonly string[] };
+
+/**
+ * What each profile's sections below the Device section show once the socket's whole states have
+ * come, as the stand-in and the demo send them.
+ */
+export const OVERVIEW = {
+    v2: {
+        Health: [
+            '36 °C',
+            '22% of 1.9 GB',
+            'None since the device started',
+            'None since the device started',
+            'Not monitored on this PiKVM',
+        ],
+        Services: ['Stopped, no one is watching', 'Online', 'Online', 'Offline'],
+        'Computer lights': ['Off', 'Off'],
+    },
+    v4plus: {
+        Health: ['38 °C', '20% of 1.8 GB', 'None now', 'None now', 'Working at 1,950 RPM'],
+        Services: ['No signal', 'Online', 'Online', "Off in kvmd's settings"],
+        'Computer lights': ['Off', 'Off'],
+    },
+} as const satisfies Record<string, OverviewShown>;
+
+/** A section of the overview, by its heading. */
+export const sectionOf = (page: Page, name: 'Device' | SectionName) =>
+    page.getByRole('region', { name, exact: true });
+
+/**
+ * Each value of a section, the one child of each room that is not its copy, so a value drawn as
+ * several children or beside a line that should have gone is a count that does not match.
+ */
+export const valuesOf = (section: Locator) =>
+    section.getByRole('definition').locator('.dk-room > :not(.dk-room-copy)');
+
+/** Each room of a section, the first holding the line that says why its values are missing. */
+export const roomsOf = (section: Locator) => section.locator('dd > .dk-room');
 
 /** The V4 Plus profile's `/api/info` answer with another host name, as JSON text. */
 export const infoWithHost = (host: string) => {
@@ -197,10 +276,32 @@ export const test = base.extend<{ watched: undefined }>({
 
 export { expect };
 
-/** Waits for the device's host name and version to be shown. */
-export const expectShown = async (page: Page, shown: { host: string; kvmd: string }) => {
-    await expect(page.getByRole('term')).toHaveText(['Host name', 'kvmd version']);
-    await expect(page.getByRole('definition')).toHaveText([shown.host, shown.kvmd]);
+/** The Device section's terms, in order. */
+export const DEVICE_TERMS = ['Model', 'Board', 'Host name', 'kvmd version', 'Uptime'];
+
+/** Waits for the Device section to show the values given, its terms exactly and in order. */
+export const expectShown = async (page: Page, shown: DeviceShown) => {
+    const device = sectionOf(page, 'Device');
+    await expect(device.getByRole('term')).toHaveText(DEVICE_TERMS);
+    await expect(valuesOf(device)).toHaveText([
+        shown.model,
+        shown.board,
+        shown.host,
+        shown.kvmd,
+        shown.uptime,
+    ]);
+};
+
+/**
+ * Waits for the sections below the Device section to show the values given, each section's terms
+ * exactly and in order.
+ */
+export const expectOverview = async (page: Page, shown: OverviewShown) => {
+    for (const name of SECTION_NAMES) {
+        const section = sectionOf(page, name);
+        await expect(section.getByRole('term'), name).toHaveText([...TERMS[name]]);
+        await expect(valuesOf(section), name).toHaveText([...shown[name]]);
+    }
 };
 
 /** axe's findings on the page as it stands, which a test expects to be none. */

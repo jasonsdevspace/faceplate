@@ -4,13 +4,19 @@ import {
     alertOf,
     DEMO,
     expect,
+    expectOverview,
     expectShown,
     NOTICE,
+    OVERVIEW,
     recordWrites,
+    roomsOf,
+    SECTION_NAMES,
+    sectionOf,
     SHOWN,
     statusLineOf,
     switchReady,
     test,
+    valuesOf,
     writesOf,
 } from './support.ts';
 
@@ -23,6 +29,14 @@ import {
 const WAITING = 'Loading Faceplate.';
 const RELOAD = 'Faceplate is slow to load. Reload the page.';
 const NOSCRIPT = 'Faceplate needs JavaScript. Turn it on in this browser and reload the page.';
+
+/**
+ * The first HTML's two statuses, by their role, since the Model room's copy holds the reload line's
+ * words too, hidden from sight and from readers. A hidden status is still found, so a test can hold
+ * it hidden.
+ */
+const statusOf = (page: Page, words: string) =>
+    page.getByRole('status', { includeHidden: true }).getByText(words, { exact: true });
 
 /** The page's script, which a test holds back or blocks. */
 const SCRIPT = '**/extras/faceplate/assets/*.js';
@@ -53,23 +67,23 @@ test('says the page is loading while its script is slow, and draws the page once
     });
     await page.goto('./', { waitUntil: 'commit' });
     await expect(page.getByRole('status').filter({ hasText: WAITING })).toHaveText(WAITING);
-    await expect(page.getByText(RELOAD)).toBeHidden();
+    await expect(statusOf(page, RELOAD)).toBeHidden();
     release();
     await expectShown(page, SHOWN.v4plus);
-    await expect(page.getByText(WAITING)).toHaveCount(0);
-    await expect(page.getByText(RELOAD)).toHaveCount(0);
+    await expect(statusOf(page, WAITING)).toHaveCount(0);
+    await expect(statusOf(page, RELOAD)).toHaveCount(0);
 });
 
 test('says to reload only after the waiting line, when the script is blocked', async ({ page }) => {
     await page.route(SCRIPT, (route) => route.abort());
     await page.goto('./');
-    const waiting = page.getByText(WAITING);
+    const waiting = statusOf(page, WAITING);
     await expect(waiting).toBeVisible();
     await expect(waiting).toBeInViewport();
     const kept = await waiting.elementHandle();
-    await expect(page.getByText(RELOAD)).toBeHidden();
-    await expect(page.getByRole('status').filter({ hasText: RELOAD })).toHaveText(RELOAD);
-    await expect(page.getByText(RELOAD)).toBeVisible({ timeout: 20_000 });
+    await expect(statusOf(page, RELOAD)).toBeHidden();
+    await expect(statusOf(page, RELOAD)).toHaveText(RELOAD);
+    await expect(statusOf(page, RELOAD)).toBeVisible({ timeout: 20_000 });
     // The room shows only the latest line to show, so the waiting line, the same node, is out of
     // sight once the reload line takes its place.
     expect(await kept.evaluate((element) => element.isConnected)).toBe(true);
@@ -85,8 +99,8 @@ test.describe('with scripts off', () => {
         const line = page.locator('noscript > p');
         await expect(line).toBeVisible();
         await expect(line).toHaveText(NOSCRIPT);
-        await expect(page.getByText(WAITING)).toBeHidden();
-        await expect(page.getByText(RELOAD)).toBeHidden();
+        await expect(statusOf(page, WAITING)).toBeHidden();
+        await expect(statusOf(page, RELOAD)).toBeHidden();
         // It is read after the Device heading, outside any part a reader is told is busy.
         expect(await line.evaluate((element) => element.closest('[aria-busy]'))).toBeNull();
         expect(
@@ -97,12 +111,15 @@ test.describe('with scripts off', () => {
     });
 });
 
-/** The parts of the frame the script takes over, each by its element. */
+/**
+ * The parts of the frame the script takes over, each by its element: the Device section's heading
+ * and the Model room, which holds the first HTML's statuses, are the first of their kind.
+ */
 const FRAME = {
     bar: '.dk-app-bar',
     title: 'h1',
-    heading: 'section > h2',
-    room: '.dk-room',
+    heading: 'section:first-child > h2',
+    room: 'section:first-child dd .dk-room >> nth=0',
     theme: '.dk-theme-switch',
 } as const;
 
@@ -121,7 +138,9 @@ test("keeps the frame's boxes and nodes as the script takes it over, and its wai
     const before = await Promise.all(
         parts.map(async ({ name, handle, box }) => ({ name, handle: await handle, box: await box }))
     );
-    const statuses: ElementHandle[] = await page.locator('.dk-waiting').elementHandles();
+    const statuses: ElementHandle[] = await page
+        .locator('.dk-waiting[role="status"]')
+        .elementHandles();
     expect(statuses).toHaveLength(2);
 
     releaseScript();
@@ -143,6 +162,41 @@ test("keeps the frame's boxes and nodes as the script takes it over, and its wai
         expect(await status.evaluate((element) => element.isConnected)).toBe(false);
     for (const { name, handle } of before)
         expect(await handle.evaluate((element) => element.isConnected), name).toBe(true);
+});
+
+test('keeps every section, list, heading and term the first HTML draws, the same nodes, once the values draw', async ({
+    page,
+}) => {
+    const releaseScript = await hold(page, SCRIPT);
+    const releaseInfo = await hold(page, '**/api/info');
+    await page.goto('./', { waitUntil: 'commit' });
+    await expect(page.getByRole('status').filter({ hasText: WAITING })).toBeVisible();
+    // Each of them as the first HTML draws it, before the script runs.
+    const PARTS = '.dk-sections > section, .dk-sections dl, .dk-sections h2, .dk-sections dt';
+    const kept = await page.evaluate((selector) => {
+        const found = [...document.querySelectorAll(selector)];
+        Object.assign(window, { kept: found });
+        return found.length;
+    }, PARTS);
+    // Four sections, each with its heading and its list, and the sixteen terms.
+    expect(kept).toBe(28);
+
+    releaseScript();
+    await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
+    releaseInfo();
+    await expectShown(page, SHOWN.v4plus);
+    await expectOverview(page, OVERVIEW.v4plus);
+    expect(
+        await page.evaluate((selector) => {
+            const before: unknown = Reflect.get(window, 'kept');
+            const now = [...document.querySelectorAll(selector)];
+            return (
+                Array.isArray(before) &&
+                before.length === now.length &&
+                before.every((element, at) => element === now[at] && now[at]?.isConnected)
+            );
+        }, PARTS)
+    ).toBe(true);
 });
 
 test('writes nothing on the status line on the first load, however slow', async ({ page }) => {
@@ -175,7 +229,15 @@ test('says the device is loading only once Try again is pressed, and keeps the n
         page.locator(FRAME.room).getByText('Loading the device.', { exact: true })
     ).toBeVisible();
     await expect(page.locator(FRAME.room)).toHaveAttribute('aria-busy', 'true');
-    await expect(page.getByText(WAITING)).toHaveCount(0);
+    // Each other section's first room says it is loading too, and every room is busy.
+    for (const name of SECTION_NAMES) {
+        const rooms = roomsOf(sectionOf(page, name));
+        await expect(rooms.first().getByText('Loading.', { exact: true }), name).toBeVisible();
+        await expect(valuesOf(sectionOf(page, name)), name).toHaveText(['Loading.']);
+        for (const room of await rooms.all())
+            await expect(room).toHaveAttribute('aria-busy', 'true');
+    }
+    await expect(statusOf(page, WAITING)).toHaveCount(0);
     expect(
         await page.locator('noscript').evaluate((element) => element.closest('[aria-busy]'))
     ).toBeNull();
