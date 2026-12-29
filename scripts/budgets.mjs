@@ -13,7 +13,7 @@
 export const BUDGETS = {
     extra: {
         script: {
-            raw: { limit: 265_000, measured: 262_690 },
+            raw: { limit: 265_000, measured: 262_891 },
             gzip: { limit: 85_000, measured: 75_778 },
         },
         style: {
@@ -28,7 +28,7 @@ export const BUDGETS = {
     computers: {
         script: {
             raw: { limit: 5000, measured: 4358 },
-            gzip: { limit: 2500, measured: 2172 },
+            gzip: { limit: 2500, measured: 2173 },
         },
     },
     demo: {
