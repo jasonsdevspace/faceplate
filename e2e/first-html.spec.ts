@@ -61,11 +61,17 @@ test('says the page is loading while its script is slow, and draws the page once
 test('says to reload only after the waiting line, when the script is blocked', async ({ page }) => {
     await page.route(SCRIPT, (route) => route.abort());
     await page.goto('./');
-    await expect(page.getByText(WAITING)).toBeVisible();
+    const waiting = page.getByText(WAITING);
+    await expect(waiting).toBeVisible();
+    await expect(waiting).toBeInViewport();
+    const kept = await waiting.elementHandle();
     await expect(page.getByText(RELOAD)).toBeHidden();
     await expect(page.getByRole('status').filter({ hasText: RELOAD })).toHaveText(RELOAD);
     await expect(page.getByText(RELOAD)).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(WAITING)).toBeVisible();
+    // The room shows only the latest line to show, so the waiting line, the same node, is out of
+    // sight once the reload line takes its place.
+    expect(await kept.evaluate((element) => element.isConnected)).toBe(true);
+    await expect(waiting).not.toBeInViewport();
 });
 
 test.describe('with scripts off', () => {

@@ -89,23 +89,26 @@ to design-kit's conventions.
 ## A loading line over its room copy
 
 - **What it does.** Holds a part's loading line over the room copy of what is coming, so the part
-  keeps the same room while it waits as once its content comes, and nothing after it moves.
-- **Closest design-kit piece.** A `dk-room` around a `dk-room-copy` and a `.dk-loading` line or the
-  first HTML's `dk-waiting` statuses, from design-kit 0.9.25. Before it, the copy and the line
-  stood one after another in flow, so the part's room grew by the line while it waited, which was
-  [jasonsdevspace/design-kit#1712](https://github.com/jasonsdevspace/design-kit/issues/1712). Under
-  WCAG text spacing a later waiting status kept its room while hidden, so the first HTML's two
-  waiting lines outgrew the list, which was
-  [jasonsdevspace/design-kit#1713](https://github.com/jasonsdevspace/design-kit/issues/1713).
-- **Where it lives.** design-kit's `dk-room`, which the Device section writes as design-kit's
-  reference writes it. Faceplate's `fp-kept-room` class is gone.
+  keeps the same room while it waits as once its content comes, and nothing after it moves, while
+  the copy is the tallest of what the room holds.
+- **Closest design-kit piece.** A `dk-room` around a `dk-room-copy` and a `dk-loading` line or the
+  first HTML's `dk-waiting` statuses, from design-kit 0.9.25. Before that release a copy and a line
+  stood one after another in flow, so the part's room grew by the line while it waited, as
+  [jasonsdevspace/design-kit#1712](https://github.com/jasonsdevspace/design-kit/issues/1712)
+  tracked. A later waiting status also kept its room while hidden, so under WCAG text spacing the
+  first HTML's two waiting lines outgrew the list, as
+  [jasonsdevspace/design-kit#1713](https://github.com/jasonsdevspace/design-kit/issues/1713)
+  tracked.
+- **Where it lives.** The Device section, in design-kit's `dk-room` written as its reference writes
+  it, in place of the `fp-kept-room` rules Faceplate carried before.
 - **Another app.** Any app that loads data into a part that has to hold its room meanwhile.
 - **Ties.** None to React or to kvmd.
-- **What a move would take.** Nothing more. It shipped in design-kit 0.9.25.
-- **Bytes.** None of Faceplate's own. The rule's bytes count against design-kit's budgets.
+- **What a move would take.** Nothing, since it shipped in design-kit 0.9.25.
+- **Bytes.** None of Faceplate's own, since the rules are design-kit's and count against its
+  budgets.
 - **Tests.** `e2e/layout.spec.ts`, on both Playwright profiles: the theme switch's top does not move
   when the list arrives on the first load at one and two times the text size, nor at 320 pixels at
-  twice the text size under WCAG text spacing on the first load and on a load after Try again, with
-  the page's fit checked at 320 and 1280 pixels, at one and two times the text size, in both themes
-  and in forced colors.
+  twice the text size under WCAG text spacing, on the first load and on a load after Try again,
+  where the page's fit is checked too. The fit is also checked at 320 and 1280 pixels, at one and
+  two times the text size, in both themes and in forced colors.
 - **Outcome.** Moved, as of December 28, 2026.

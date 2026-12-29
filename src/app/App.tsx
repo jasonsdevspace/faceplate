@@ -67,6 +67,8 @@ const ROOM: DeviceInfo = { host: '\u00a0', kvmd: '\u00a0' };
  * The page's own waiting line, and its reload line once the script is plainly slow or blocked. The
  * first HTML draws them before the script arrives, and the first load keeps them, the same nodes,
  * until the list or the failure draws, so hydration never swaps them for a line that waits again.
+ * They have no box around them, since design-kit's room places only the statuses that are its own
+ * children, and in a wrapper the later one would hold its room while it waits.
  */
 const PageWaiting = () => (
     <>
