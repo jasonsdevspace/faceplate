@@ -32,11 +32,16 @@ Option A.
   which has none: two levels for `hid` and `msd`, one for the rest. A value below that depth
   replaces the old one whole. A whole state merges like any change, since kvmd adds a new socket to
   those it sends changes to before it sends the whole states, so a change can come first.
+- `/api/info` answers in kvmd's legacy shape, which moves `health` and `system.platform` into
+  `hw`. The client puts them back where the socket sends them, kvmd's `get_state_legacy` read in
+  reverse, and keeps no `hw`, so the store fills its `info` from the one answer and the socket's
+  `info` events replace it field by field. `/api/info?legacy=0` gives the socket's shape directly,
+  but the stand-in serves by path alone and both profiles recorded the legacy answer.
 - The store holds only what kvmd sent. A screen reads a field with the client's `field()`, and no
   screen writes into the store.
-- One store and one link for each page load. The Device section owns them while it is the only
-  screen that reads them, and they move above the screens when a second screen reads them. The
-  section hands the store up to the page as each load fills it, for the notice of a kvmd below the
+- One store and one link for each page load. The overview owns them while it is the only screen
+  that reads them, and they move above the screens when a second screen reads them. The overview
+  hands the store up to the page as each load fills it, for the notice of a kvmd below the
   floor [record 5](0005-only-the-current-pikvm-os-is-supported.md) sets, and that notice reads the
   store and writes nothing.
 - A notice known when the first HTML is drawn goes first in the body, as the demo's does. One known
@@ -54,7 +59,9 @@ Option A.
   `kvmd/apps/kvmd/server.py` sends every new socket, each part's whole state and each of `info`'s
   fields, and then the pong to a ping sent after the last of them. A part's whole state is known by
   the field only it holds, `enabled` for `hid`, `atx` and `msd`, `features` for `streamer` and
-  `model` for `switch`, so a change that comes first never holds a socket early. `info` is counted
+  `model` for `switch`, so a change that comes first never holds a socket early. A screen reads a
+  part only once the store holds its whole state, by `hasWhole` on the same fields, so a change
+  that comes first never draws a part from a store that holds only that change. `info` is counted
   by field, since kvmd sends its whole state one field to an event.
 - A kvmd restart ends every session, so the page opens PiKVM's login after one, as the stock UI
   does. A dropped link keeps the session, and the page asks `/api/auth/check` before each new
@@ -87,8 +94,12 @@ Option A.
 - `src/app/tests/live.test.ts` holds the merge, the upkeep's timing and what it says, in Node on
   a fake clock and through both transports with both profiles.
 - `e2e/live.spec.ts` holds a pushed event reaching the screen, the warning and each line said once
-  and in order, a socket that holds again saying nothing, the keepalive past its deadline, and the
-  login after a kvmd restart.
+  and in order, a socket that holds again saying nothing, the keepalive past its deadline, a part
+  whose whole state never came no longer busy once the link is lost, and the login after a kvmd
+  restart.
+- `src/app/tests/overview.test.ts` holds the overview reading a part only once its whole state has
+  come, and `src/app/tests/client.test.ts` holds `/api/info`'s legacy `hw` put back where the
+  socket sends its fields.
 - `e2e/floor.spec.ts` holds the notice drawn last, moving nothing as it comes at 320 and 1280
   pixels and one and two times the text size, and following a version the socket brings.
 - `e2e/layout.spec.ts` holds the page inside its column with the warning and the notice for an old

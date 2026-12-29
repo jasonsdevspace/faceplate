@@ -99,8 +99,9 @@ to design-kit's conventions.
   first HTML's two waiting lines outgrew the list, as
   [jasonsdevspace/design-kit#1713](https://github.com/jasonsdevspace/design-kit/issues/1713)
   tracked.
-- **Where it lives.** The Device section, in design-kit's `dk-room` written as its reference writes
-  it, in place of the `fp-kept-room` rules Faceplate carried before.
+- **Where it lives.** Each of the overview's value rooms, in design-kit's `dk-room` written as its
+  reference writes it, in place of the `fp-kept-room` rules Faceplate carried before. The Model
+  room holds the first HTML's statuses, and each other section's first room its loading line.
 - **Another app.** Any app that loads data into a part that has to hold its room meanwhile.
 - **Ties.** None to React or to kvmd.
 - **What a move would take.** Nothing, since it shipped in design-kit 0.9.25.
@@ -114,3 +115,32 @@ to design-kit's conventions.
   checked at 320 and 1280 pixels, at one and two times the text size, in both themes and in forced
   colors.
 - **Outcome.** Moved, as of December 28, 2026.
+
+## A room that keeps its height once its part comes
+
+- **What it does.** Keeps a room's copy once its part comes, so a value shorter than the longest
+  words it can take leaves its row as tall as before, and nothing below it moves as the values
+  arrive.
+- **Closest design-kit piece.** The `dk-room` above, which takes its copy away once its part comes,
+  so on design-kit 0.9.25 a value shorter than its copy shrinks its row and moves everything below
+  it up. In the overview's first prototype six of eight cases moved, by 24 to 505 pixels.
+- **Where it lives.** The overview, where each value's room leaves its `dk-room-copy` beside the
+  value, which design-kit's room draws as a grid of the two side by side, clipped to show the last,
+  so the room is as tall as the taller of the two. Each value is one child of its room, since the
+  room shows only its last child.
+- **Another app.** Any page whose parts hold data of differing length, such as a dashboard of
+  values. design-kit's own site header keeps a copy beside what it sizes, and web.dev's guide to
+  layout shift recommends keeping a placeholder's space once content loads.
+- **Ties.** None to React or to kvmd.
+- **What a move would take.** An opt-in room in design-kit that keeps its copy once its part comes,
+  opt-in so pages on 0.9.25 keep today's behavior, and the overview moving to it once it ships.
+- **design-kit issue.**
+  [jasonsdevspace/design-kit#1724](https://github.com/jasonsdevspace/design-kit/issues/1724).
+- **Bytes.** None of Faceplate's own style, since the copy stays in design-kit's markup. Each room's
+  copy is in the first HTML, part of the overview's 2,833 bytes there.
+- **Tests.** `e2e/layout.spec.ts`, on both Playwright profiles: no heading and not the theme switch
+  moves as `/api/info` and then the socket's whole states come, for the V4 Plus, the V2 and a V2
+  with its drive turned off, at 320 and 1280 pixels and one and two times the text size.
+  `e2e/overview.spec.ts` holds every piece of every value inside its room's box and no value taller
+  than its copy, with each badge shown, at 320 pixels at one and two times the text size and at 1280.
+- **Outcome.** Moving, as of December 28, 2026.
