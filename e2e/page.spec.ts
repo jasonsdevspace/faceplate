@@ -115,9 +115,7 @@ test.describe('when the API cannot be reached', () => {
         await expect(alert).toContainText('The PiKVM could not be reached', { timeout: 9500 });
         await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
         expect(Date.now() - started).toBeLessThan(10_000);
-        await expect(
-            page.getByText('Faceplate is taking longer than it should to load.', { exact: false })
-        ).toHaveCount(0);
+        await expect(page.getByText('Faceplate is slow to load.', { exact: false })).toHaveCount(0);
         await page.unrouteAll({ behavior: 'ignoreErrors' });
     });
 
@@ -335,7 +333,7 @@ test.describe('the demo, switching devices', () => {
         await switchReady(page);
         await page.evaluate(() => document.dispatchEvent(new Event('hold-answers')));
         await page.getByRole('radio', { name: NOTICE.v2 }).check();
-        const room = page.locator('.fp-kept-room');
+        const room = page.locator('.dk-room');
         // The loading line shows once the wait outlasts `--dk-wait`.
         await expect(room.getByText('Loading the device.', { exact: true })).toBeVisible();
         await expect(room).toHaveAttribute('aria-busy', 'true');

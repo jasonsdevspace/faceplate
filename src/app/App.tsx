@@ -67,18 +67,18 @@ const ROOM: DeviceInfo = { host: '\u00a0', kvmd: '\u00a0' };
  * The page's own waiting line, and its reload line once the script is plainly slow or blocked. The
  * first HTML draws them before the script arrives, and the first load keeps them, the same nodes,
  * until the list or the failure draws, so hydration never swaps them for a line that waits again.
+ * They have no box around them, since design-kit's room places only the statuses that are its own
+ * children, and in a wrapper the later one would hold its room while it waits.
  */
 const PageWaiting = () => (
-    <div>
+    <>
         <div className="dk-waiting" role="status">
             <p className="dk-loading">Loading Faceplate.</p>
         </div>
         <div className="dk-waiting stalled" role="status">
-            <p className="dk-loading">
-                Faceplate is taking longer than it should to load. Reload the page to try again.
-            </p>
+            <p className="dk-loading">Faceplate is slow to load. Reload the page.</p>
         </div>
-    </div>
+    </>
 );
 
 /** The two facts the Device section shows, read from the store. */
@@ -185,14 +185,14 @@ const Device = ({ client, openLogin }: Props) => {
              * On the first load the waiting statuses are the busy signal, and design-kit keeps a
              * status out of a busy part, so the room is busy only while a later load runs.
              */}
-            <div className="fp-kept-room" aria-busy={waiting && !first ? true : undefined}>
-                {first ? <PageWaiting /> : null}
-                {waiting && !first ? <p className="dk-loading">Loading the device.</p> : null}
+            <div className="dk-room" aria-busy={waiting && !first ? true : undefined}>
                 {waiting ? (
                     <div className="dk-room-copy" aria-hidden="true" inert>
                         <Terms info={ROOM} />
                     </div>
                 ) : null}
+                {first ? <PageWaiting /> : null}
+                {waiting && !first ? <p className="dk-loading">Loading the device.</p> : null}
                 {loaded.state === 'loaded' ? <Shown store={loaded.store} /> : null}
             </div>
             <noscript>
