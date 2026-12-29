@@ -108,9 +108,17 @@ const Device = ({ client, openLogin }: Props) => {
     const focusNext = useFocusAfterDraw();
     const say = useStatus();
     const loading = useRef(false);
-    // Whether the load under way was asked for by Try again, which the status line speaks for. A
-    // load for a new client, as the demo's switch makes, says nothing there.
+    // Whether the load under way was asked for by Try again.
     const retrying = useRef(false);
+    // The client the page opened with, whose load is the first. A load for any other, as the demo's
+    // switch makes, follows the visitor's own choice as Try again does, so the status line says its
+    // result. StrictMode runs the first load twice, and both runs read this client, so neither
+    // speaks.
+    const opened = useRef(client);
+    // Whether a load has drawn the list or the failure. Until one has, the first HTML's waiting
+    // statuses are still in the room and say the load is on its way, so the status line leaves the
+    // loading words to them, a switch made before the first load ends included.
+    const ended = useRef(false);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -121,7 +129,8 @@ const Device = ({ client, openLogin }: Props) => {
             again: now.state !== 'loading' || now.again,
         }));
         // The first load says nothing here, since a visitor arriving reads the page as it draws.
-        if (retrying.current)
+        const asked = retrying.current || client !== opened.current;
+        if (asked && ended.current)
             say(() => (loading.current && !signal.aborted ? 'Loading the device.' : null), {
                 settle: WAIT,
             });
@@ -131,8 +140,9 @@ const Device = ({ client, openLogin }: Props) => {
                 loading.current = false;
                 const store = storeFrom(info);
                 const link = createLink();
+                ended.current = true;
                 setLoaded({ state: 'loaded', store, link });
-                if (retrying.current) say('Device loaded.');
+                if (asked) say('Device loaded.');
                 retrying.current = false;
                 keepLive(
                     client,
@@ -150,7 +160,9 @@ const Device = ({ client, openLogin }: Props) => {
                     return;
                 }
                 window.setTimeout(() => {
-                    if (!signal.aborted) setLoaded({ state: 'failed' });
+                    if (signal.aborted) return;
+                    ended.current = true;
+                    setLoaded({ state: 'failed' });
                 }, SETTLE);
             }
         );
