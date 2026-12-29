@@ -25,7 +25,7 @@ import {
 } from './support.ts';
 
 /** The failure callout's title, which each section's first value below it reads after a failure. */
-const UNREACHED = 'The PiKVM could not be reached';
+const UNREACHED = "Faceplate couldn't reach the PiKVM";
 
 test.describe('the extra, served with the stand-in', () => {
     test('shows the overview from /api/info and the socket, and passes axe in both themes', async ({
@@ -87,7 +87,7 @@ test.describe('when the API cannot be reached', () => {
         });
         await page.goto('./');
         const alert = alertOf(page);
-        await expect(alert).toContainText('The PiKVM could not be reached');
+        await expect(alert).toContainText("Faceplate couldn't reach the PiKVM");
         await expect(alert).toContainText(
             'Check that the PiKVM is on and connected to your network.'
         );
@@ -103,7 +103,7 @@ test.describe('when the API cannot be reached', () => {
         await expect.poll(() => held).toBe(true);
         expect(aborted).toBe(1);
         release();
-        await expect(alert).toContainText('The PiKVM could not be reached');
+        await expect(alert).toContainText("Faceplate couldn't reach the PiKVM");
         expect(aborted).toBe(2);
         // The failure that came back moved no focus, so the next Tab reaches Try again.
         await expect(heading).toBeFocused();
@@ -148,7 +148,7 @@ test.describe('when the API cannot be reached', () => {
             const before = await span();
             expect(before).toBeGreaterThan(0);
             fail();
-            await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+            await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
             const unreached = {
                 Health: [UNREACHED, 'Not known', 'Not known', 'Not known', 'Not known'],
                 Services: [UNREACHED, 'Not known', 'Not known', 'Not known'],
@@ -169,7 +169,7 @@ test.describe('when the API cannot be reached', () => {
         const started = Date.now();
         await page.goto('./');
         const alert = alertOf(page);
-        await expect(alert).toContainText('The PiKVM could not be reached', { timeout: 9500 });
+        await expect(alert).toContainText("Faceplate couldn't reach the PiKVM", { timeout: 9500 });
         await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
         expect(Date.now() - started).toBeLessThan(10_000);
         // The Model room's copy holds the reload line's words too, hidden, so the line is found by
@@ -187,7 +187,7 @@ test.describe('when the API cannot be reached', () => {
         for (const colorScheme of ['light', 'dark'] as const) {
             await page.emulateMedia({ colorScheme });
             await page.goto('./');
-            await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+            await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
             expect(await axeFindings(page)).toEqual([]);
         }
     });
@@ -203,7 +203,7 @@ test.describe('when the API cannot be reached', () => {
             return route.fallback();
         });
         await page.goto('./');
-        await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+        await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
         fail = false;
         await page.getByRole('button', { name: 'Try again' }).click();
         await expect(statusLineOf(page)).toContainText('Loading the device.');

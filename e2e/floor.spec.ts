@@ -195,7 +195,7 @@ test.describe('the notice for a kvmd below the floor', () => {
                 : route.fulfill({ contentType: 'application/json', body: infoWithVersion(OLD) })
         );
         await page.goto('./');
-        await expect(page.getByRole('alert')).toContainText('The PiKVM could not be reached');
+        await expect(page.getByRole('alert')).toContainText("Faceplate couldn't reach the PiKVM");
         fail = false;
         await page.getByRole('button', { name: 'Try again' }).click();
         await expectShown(page, { ...SHOWN.v4plus, kvmd: kvmdShown(OLD) });

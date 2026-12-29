@@ -234,10 +234,29 @@ const queryOf = (url: URL): string => {
 export const sceneKey = (method: string, path: string, query: string): string =>
     `${method} ${path}?${query}`;
 
-export const createStandIn = (profile: Profile): StandIn => {
-    const scenes = profile.scenes ?? [];
-    const scenePaths = new Set(scenes.map((scene) => scene.request.path));
-    const sceneRoutes = new Set(scenes.map(({ request }) => `${request.method} ${request.path}`));
+/**
+ * A stand-in for one profile. `later` loads scenes the profile leaves out, as the demo keeps the V4
+ * Plus's out of its entry. It is called once, on the first request that is not a GET, since only
+ * such a request plays a scene, and every request that is not a GET waits for it.
+ */
+export const createStandIn = (
+    profile: Profile,
+    later?: () => Promise<readonly Scene[]>
+): StandIn => {
+    let scenes = profile.scenes ?? [];
+    let scenePaths = new Set<string>();
+    let sceneRoutes = new Set<string>();
+    const index = () => {
+        scenePaths = new Set(scenes.map((scene) => scene.request.path));
+        sceneRoutes = new Set(scenes.map(({ request }) => `${request.method} ${request.path}`));
+    };
+    index();
+    let taking: Promise<void> | undefined;
+    const take = (load: () => Promise<readonly Scene[]>) =>
+        (taking ??= load().then((loaded) => {
+            scenes = [...scenes, ...loaded];
+            index();
+        }));
     // The answers and the opening events as the scenes played so far have left them, so a read or
     // a socket opened after a scene sees the state the device reported after it.
     const answers = new Map(Object.entries(profile.http));
@@ -343,7 +362,11 @@ export const createStandIn = (profile: Profile): StandIn => {
 
     return {
         fetch: (request) =>
-            pathOf(request) === LOGIN_PATH ? logIn(request) : Promise.resolve(replay(request)),
+            pathOf(request) === LOGIN_PATH
+                ? logIn(request)
+                : later && request.method !== 'GET'
+                  ? take(later).then(() => replay(request))
+                  : Promise.resolve(replay(request)),
         connect: (request) => {
             if (pathOf(request) !== SOCKET_PATH) return notFound();
             return (

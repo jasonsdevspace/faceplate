@@ -11,10 +11,11 @@ import { WebSocket } from 'ws';
 
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
+import { V4PLUS } from '../src/stand-in/settings.ts';
 import type { Profile } from '../src/stand-in/stand-in.ts';
 import { createStandInServer, standInHandlers, streamNamed } from './stand-in-server.mjs';
 
-const profiles: readonly Profile[] = [v2, v4plus];
+const profiles: readonly Profile[] = [v2, V4PLUS];
 
 /** An object's own field, read without a cast. */
 const field = (value: unknown, ...path: string[]): unknown =>
@@ -359,7 +360,7 @@ const socketOn = async (base: string, cookie: string) => {
 };
 
 describe.each(['idle', 'online'])('a scene through the stand-in server on v4plus, %s', (stream) => {
-    const profile = streamNamed(v4plus, stream);
+    const profile = streamNamed(V4PLUS, stream);
     const server = createStandInServer(profile);
     let base = '';
     const [scene] = profile.scenes ?? [];

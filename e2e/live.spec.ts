@@ -43,28 +43,42 @@ test.describe('the device kept live', () => {
         await expectShown(page, { ...SHOWN.v4plus, host: 'renamed-pikvm' });
     });
 
-    test('says each line once and in order, and shows the warning while the values may be out of date', async ({
-        page,
-    }) => {
-        let down = false;
-        await recordSaid(page);
-        const sockets = await relaySocket(page, () => down);
-        await page.goto('./');
-        await expectShown(page, SHOWN.v4plus);
-        await expect.poll(() => sockets[0]?.pongs ?? 0).toBeGreaterThanOrEqual(1);
-        down = true;
-        await sockets[0]?.route.close();
-        await expect(warningOf(page)).toBeVisible();
-        await expect.poll(() => saidOf(page)).toEqual([OUT_OF_DATE]);
-        await expectShown(page, SHOWN.v4plus);
-        // The status line speaks for the warning, so it is no alert of its own.
-        await expect(alertOf(page).filter({ hasText: LOST_TITLE })).toHaveCount(0);
-        expect(await axeFindings(page)).toEqual([]);
-        down = false;
-        await expect(warningOf(page)).toBeHidden({ timeout: 10_000 });
-        await expect.poll(() => saidOf(page)).toEqual([OUT_OF_DATE, CURRENT]);
-        await expectShown(page, SHOWN.v4plus);
-    });
+    for (const [screen, address] of [
+        ['the overview', './'],
+        ['the Computers screen', 'computers.html'],
+    ] as const)
+        test(`says each line once and in order on ${screen}, and shows the warning while the values may be out of date`, async ({
+            page,
+        }) => {
+            // What the screen shows once the device has answered, and shows still while the warning is up.
+            const shown = () =>
+                address === './'
+                    ? expectShown(page, SHOWN.v4plus)
+                    : expect(
+                          page.getByRole('list', { name: 'Computers' }).getByRole('listitem')
+                      ).toHaveCount(4);
+            let down = false;
+            await recordSaid(page);
+            const sockets = await relaySocket(page, () => down);
+            // The login returns only to the overview, so the Computers screen is opened after it,
+            // and its socket is the last one opened.
+            await page.goto('./');
+            if (address !== './') await page.goto(address);
+            await shown();
+            await expect.poll(() => sockets.at(-1)?.pongs ?? 0).toBeGreaterThanOrEqual(1);
+            down = true;
+            await sockets.at(-1)?.route.close();
+            await expect(warningOf(page)).toBeVisible();
+            await expect.poll(() => saidOf(page)).toEqual([OUT_OF_DATE]);
+            await shown();
+            // The status line speaks for the warning, so it is no alert of its own.
+            await expect(alertOf(page).filter({ hasText: LOST_TITLE })).toHaveCount(0);
+            expect(await axeFindings(page)).toEqual([]);
+            down = false;
+            await expect(warningOf(page)).toBeHidden({ timeout: 10_000 });
+            await expect.poll(() => saidOf(page)).toEqual([OUT_OF_DATE, CURRENT]);
+            await shown();
+        });
 
     test('says nothing and shows no warning when the socket holds again at its first try', async ({
         page,

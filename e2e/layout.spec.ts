@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { LOST_TITLE } from '../src/app/live.ts';
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
 import {
@@ -97,35 +98,51 @@ test.describe('the fit', () => {
                     await page.route('**/api/info', (route) => route.abort());
                     await page.reload();
                     await textSize(page, times);
-                    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+                    await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
                     expect(await overflow(page)).toEqual([]);
                 });
 });
 
 test.describe('the fit with the warning shown', () => {
-    for (const width of [320, 1280])
-        for (const times of [1, 2])
-            test(`${width} pixels, ${times}x text`, async ({ page }) => {
-                await page.setViewportSize({ width, height: 800 });
-                let down = false;
-                // A kvmd below the floor, so the notice for it shows beside the warning.
-                const sockets = await relaySocket(page, () => down, OLD_KVMD);
-                await answerInfoOnly(page, infoWithVersion(OLD_KVMD));
-                await page.goto('./');
-                await textSize(page, times);
-                await expectShown(page, {
-                    ...SHOWN.v4plus,
-                    kvmd: `${OLD_KVMD}, Older than supported`,
+    for (const [screen, address] of [
+        ['the overview', './'],
+        ['the Computers screen', 'computers.html'],
+    ] as const)
+        for (const width of [320, 1280])
+            for (const times of [1, 2])
+                test(`${screen}, ${width} pixels, ${times}x text`, async ({ page }) => {
+                    await page.setViewportSize({ width, height: 800 });
+                    let down = false;
+                    // A kvmd below the floor, so the notice for it shows beside the warning.
+                    const sockets = await relaySocket(page, () => down, OLD_KVMD);
+                    await answerInfoOnly(page, infoWithVersion(OLD_KVMD));
+                    await page.goto('./');
+                    await textSize(page, times);
+                    await expectShown(page, {
+                        ...SHOWN.v4plus,
+                        kvmd: `${OLD_KVMD}, Older than supported`,
+                    });
+                    if (address !== './') {
+                        await page.getByRole('link', { name: 'Computers' }).click();
+                        await expect(
+                            page.getByRole('heading', { name: 'Computers' })
+                        ).toBeVisible();
+                    }
+                    down = true;
+                    await expect.poll(() => sockets.length).toBe(1);
+                    await sockets[0]?.route.close();
+                    await expect(warningOf(page)).toBeVisible();
+                    const floor = page.locator('.dk-app-body > :last-child');
+                    await expect(floor).toContainText(OLD_TITLE);
+                    // One warning for the whole page, first in the body and outside every screen.
+                    await expect(warningOf(page)).toHaveCount(1);
+                    await expect(page.locator('.dk-app-body > :first-child')).toContainText(
+                        LOST_TITLE
+                    );
+                    await expect(page.locator('section').locator(warningOf(page))).toHaveCount(0);
+                    await expect(warningOf(page)).toBeInViewport();
+                    expect(await overflow(page)).toEqual([]);
                 });
-                down = true;
-                await expect.poll(() => sockets.length).toBe(1);
-                await sockets[0]?.route.close();
-                await expect(warningOf(page)).toBeVisible();
-                const floor = page.locator('.dk-app-body > :last-child');
-                await expect(floor).toContainText(OLD_TITLE);
-                await expect(page.locator('section').locator(warningOf(page))).toBeVisible();
-                expect(await overflow(page)).toEqual([]);
-            });
 });
 
 test.describe('a host name with no break in it', () => {
@@ -356,7 +373,7 @@ test('keeps the switch still and fits at 320 pixels and twice the text under WCA
     await page.goto('./');
     await textSize(page, 2);
     await textSpacing(page);
-    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+    await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
     await page.unroute('**/api/info');
     const release = await holdInfo(page);
     await page.getByRole('button', { name: 'Try again' }).click();
@@ -379,7 +396,7 @@ test('takes the keyboard from the skip link to main, Try again and the theme gro
 }) => {
     await page.route('**/api/info', (route) => route.abort());
     await page.goto('./');
-    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+    await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
     // The switch's choices show a frame or two after it is attached.
     await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
     const reached: string[] = [];
@@ -462,9 +479,15 @@ const EMPTY: OverviewShown = { Health: [], Services: [], 'Computer lights': [] }
 
 /** Each section below the Device section after a failed load. */
 const UNREACHED: OverviewShown = {
-    Health: ['The PiKVM could not be reached', 'Not known', 'Not known', 'Not known', 'Not known'],
-    Services: ['The PiKVM could not be reached', 'Not known', 'Not known', 'Not known'],
-    'Computer lights': ['The PiKVM could not be reached', 'Not known'],
+    Health: [
+        "Faceplate couldn't reach the PiKVM",
+        'Not known',
+        'Not known',
+        'Not known',
+        'Not known',
+    ],
+    Services: ["Faceplate couldn't reach the PiKVM", 'Not known', 'Not known', 'Not known'],
+    'Computer lights': ["Faceplate couldn't reach the PiKVM", 'Not known'],
 };
 
 test.describe('the tree', () => {
@@ -515,11 +538,11 @@ ${terms([
     test('once failed', async ({ page }) => {
         await page.route('**/api/info', (route) => route.abort());
         await page.goto('./');
-        await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+        await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
         await expect(page.locator('body')).toMatchAriaSnapshot(
             tree(
                 `              - alert:
-                - paragraph: "Error: The PiKVM could not be reached"
+                - paragraph: "Error: Faceplate couldn't reach the PiKVM"
                 - paragraph: Check that the PiKVM is on and connected to your network.
               - button "Try again"
 ${terms(DEVICE_TERMS.map((term) => [term, '']))}`,

@@ -220,7 +220,7 @@ test('says the device is loading only once Try again is pressed, and keeps the n
 }) => {
     await page.route('**/api/info', (route) => route.abort());
     await page.goto('./');
-    await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+    await expect(alertOf(page)).toContainText("Faceplate couldn't reach the PiKVM");
     await page.unroute('**/api/info');
     const release = await hold(page, '**/api/info');
     await page.getByRole('button', { name: 'Try again' }).click();

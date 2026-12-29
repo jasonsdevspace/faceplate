@@ -13,12 +13,22 @@
 export const BUDGETS = {
     extra: {
         script: {
-            raw: { limit: 260_000, measured: 241_739 },
+            raw: { limit: 265_000, measured: 262_690 },
             gzip: { limit: 85_000, measured: 75_778 },
         },
         style: {
             raw: { limit: 160_000, measured: 143_125 },
             gzip: { limit: 22_000, measured: 19_425 },
+        },
+    },
+    /**
+     * The Computers screen's chunk, which loads only once a Switch reports ports, in the extra and
+     * the demo alike, held raw and at gzip's level 6 as the extra is.
+     */
+    computers: {
+        script: {
+            raw: { limit: 5000, measured: 4358 },
+            gzip: { limit: 2500, measured: 2172 },
         },
     },
     demo: {
