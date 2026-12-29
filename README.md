@@ -5,15 +5,16 @@
 
 # Faceplate
 
-**A web UI for PiKVM, designed with design-kit.**
+**A web UI for PiKVM, built on design-kit.**
 
 PiKVM turns a small computer into a KVM over IP, so you can use another computer's screen, keyboard
 and mouse from a browser, down to its startup screen. Faceplate is a new PiKVM web UI built on my
 design system, [design-kit](https://github.com/jasonsdevspace/design-kit). Its dashboard shows the
 device's health and services at a glance, and every computer on a PiKVM Switch with a button to
-change which one is in use. It is designed in two parts, that dashboard and a console that shows the
-remote screen, to install on the device as a PiKVM extra beside the stock UI, and to talk only to
-the device's own API. The demo runs the dashboard in your browser on data recorded from two PiKVMs.
+change which one is in use. Faceplate is designed in two parts, that dashboard and a console that
+shows the remote screen, both to install on the device as a PiKVM extra beside the stock UI and to
+talk only to the device's own API. The dashboard is built, and the demo runs it in your browser on
+data recorded from two PiKVMs.
 
 **[Try the demo](https://jasonsdevspace.com/faceplate/)** ·
 [Read the decision records](docs/decisions/README.md)
@@ -22,7 +23,7 @@ Faceplate is not affiliated with or endorsed by the PiKVM project.
 
 <p><a href="https://jasonsdevspace.com/faceplate/computers.html"><picture>
 <source media="(prefers-color-scheme: dark)" srcset=".github/readme/computers-dark.png">
-<img src=".github/readme/computers-light.png" alt="Faceplate's Computers screen in the demo, listing the four ports of a PiKVM Switch with the one in use marked and a Use button on each of the others, under a notice that the data is recorded" width="280">
+<img src=".github/readme/computers-light.png" alt="Faceplate's Computers screen in the demo, listing the four ports of a PiKVM Switch under a notice that the data is recorded, with the port in use marked In use and a Use button on each of the others" width="280">
 </picture></a></p>
 
 ## Why I built it
@@ -34,15 +35,17 @@ design-kit to work on an app unlike the ones already built on it. Each piece des
 entry in [a ledger](docs/design-kit-gaps.md), where it is weighed for a move into design-kit. These
 are what the dashboard promises.
 
-- **What it shows is current.** The values follow kvmd's event socket as they change, and when the
-  link drops the page says what it shows might be out of date and keeps trying on its own.
-- **Watching the device costs it nothing.** The dashboard opens kvmd's socket without the video
-  stream, so the device counts it as no viewer.
-- **Nothing moves as the values come.** Each value has its room from the first HTML on, so the page
-  holds still as the device answers, from 320 pixels to a wide screen, at twice the text size and
-  under WCAG text spacing.
-- **A switch says what happened.** A press of a port's button marks it busy until the Switch
-  reports the change, and says so when the device refuses or the Switch never reports it.
+- **What it shows is current.** Each value follows kvmd, the service behind PiKVM's API, through its
+  event socket as it changes. When the link drops, the page says what it shows might be out of date
+  and keeps trying on its own.
+- **Watching the device starts no video.** The dashboard opens kvmd's event socket without the
+  video stream, so kvmd captures no screen for it and leaves it out of the viewers other users see.
+- **Nothing moves as the values arrive.** Each value has its room from the first HTML on, so the
+  page holds still as the device answers, from 320 pixels to a wide screen, at twice the text size
+  and under WCAG text spacing.
+- **A switch says what happened.** Pressing "Use" on a port marks it busy until the Switch reports
+  the change. When the PiKVM turns the request down, or the Switch never reports the change, the
+  screen says so.
 - **It works by keyboard, by screen reader and in forced colors.** Each screen is checked with axe
   in both themes and in forced colors, and a change a screen reader should hear is said once.
 
@@ -50,17 +53,16 @@ are what the dashboard promises.
 
 The demo opens on the PiKVM V4 Plus. A notice at the top says the data is recorded, and its
 "Recorded from" choice switches between the two recorded devices, the PiKVM V4 Plus with its Switch
-and the DIY PiKVM V2 with none. The theme switch at the foot of each screen saves your choice in
-the browser.
+and the DIY PiKVM V2 with none. The V2 has no Computers screen, so the demo shows its overview
+alone, with no tabs. The theme switch at the foot of each screen saves your choice in the browser.
 
 - **[The overview](https://jasonsdevspace.com/faceplate/)** shows the device's model, board, host
   name, version and uptime, its health from the CPU temperature to the fan, its services from the
   video stream to the virtual drive, and the lights of the computer it is connected to.
 - **[The Computers screen](https://jasonsdevspace.com/faceplate/computers.html)** shows each port
   on the Switch as a tile, with its video and USB connections, its power and drive lights, and a
-  button that makes it the port in use. Each switch replays what the V4 Plus answered when the
-  same port was chosen on it.
-- **The DIY PiKVM V2** has no Switch, so the tabs go away and the demo shows the overview alone.
+  "Use" button that makes it the port in use. Each switch replays what the V4 Plus answered when it
+  was switched between the same two ports.
 
 ## Supported devices
 
