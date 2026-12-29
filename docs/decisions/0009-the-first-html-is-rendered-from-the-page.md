@@ -58,3 +58,10 @@ since both renders run the same tree.
   is the same node once the values draw, the status line says nothing on the first load, and the
   `noscript` line sits outside any busy part.
 - `e2e/support.ts` fails a test on any error the page does not catch, a hydration mismatch included.
+
+## Amendments
+
+- December 29, 2026, with the Computers screen: every screen's file is rendered the same way, each
+  with its own screen and title, by the one tree the page hydrates. The Computers screen's first
+  HTML is its heading, a line saying what the screen does, the room's copy and the first load's
+  waiting statuses, as the overview's is its terms and rooms.

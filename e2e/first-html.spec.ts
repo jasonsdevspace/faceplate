@@ -275,3 +275,42 @@ test.describe('the demo', () => {
         expect(await choices.boundingBox()).toEqual(box);
     });
 });
+
+test("keeps the Computers file's heading, line, waiting statuses and theme switch through hydration, and says nothing", async ({
+    page,
+}) => {
+    // The stand-in's login returns only to the overview, so the Computers file is opened after it.
+    await page.goto('./');
+    await recordWrites(page);
+    const releaseScript = await hold(page, SCRIPT);
+    const releaseInfo = await hold(page, '**/api/info');
+    await page.goto('computers.html', { waitUntil: 'commit' });
+    await expect(page.getByRole('status').filter({ hasText: WAITING })).toBeVisible();
+    const heading = page.getByRole('heading', { name: 'Computers', exact: true });
+    await expect(heading).toBeVisible();
+    await expect(page.locator('section > p').first()).toHaveText(
+        'Each port on the PiKVM Switch connects one computer. Press "Use" on a port to control that computer through the PiKVM. Its button then reads "In use".'
+    );
+    const parts = {
+        heading: await heading.elementHandle(),
+        line: await page.locator('section > p').first().elementHandle(),
+        theme: await page.locator(FRAME.theme).elementHandle(),
+    };
+    const statuses = await page.locator('.dk-waiting[role="status"]').elementHandles();
+    expect(statuses).toHaveLength(2);
+
+    releaseScript();
+    await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
+    for (const [name, handle] of Object.entries(parts))
+        expect(await handle.evaluate((element) => element.isConnected), name).toBe(true);
+    for (const status of statuses)
+        expect(await status.evaluate((element) => element.isConnected)).toBe(true);
+
+    releaseInfo();
+    await expect(page.getByRole('list', { name: 'Computers' }).getByRole('listitem')).toHaveCount(
+        4
+    );
+    for (const [name, handle] of Object.entries(parts))
+        expect(await handle.evaluate((element) => element.isConnected), name).toBe(true);
+    expect(await writesOf(page)).toEqual([]);
+});

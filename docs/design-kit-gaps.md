@@ -67,17 +67,31 @@ to design-kit's conventions.
 
 ## A grid of screen thumbnails
 
-- **What it does.** Shows a snapshot of each computer on the PiKVM Switch, with a way to pick one.
-- **Closest design-kit piece.** Tiled rows, `dk-rows-tiles`, whose rows can each be a button with a
-  picture. Where it may fall short is in marking the computer in use, and in a snapshot that
-  refreshes in place without moving focus or being announced each time.
-- **Where it lives.** The dashboard.
+- **What it does.** Shows each computer on the PiKVM Switch, with its state and a way to pick one,
+  and once the console brings pictures, a snapshot of each.
+- **Closest design-kit piece.** Tiled rows, `dk-rows-tiles`, with one `dk-button` in each tile's
+  `dk-row-actions` group. design-kit's button draws the computer in use by `current`, as a place,
+  with `aria-current` and `Highlight` in forced colors, and a switch under way by `busy`, which says
+  its words once the wait is long and stops a second press. A tile that is itself a button has
+  neither state, so each tile holds a button instead. A snapshot that refreshes in place without
+  moving focus or being announced each time is not yet weighed, since kvmd gives a snapshot of the
+  active port alone and the pictures wait for the console's stream.
+- **Where it lives.** The Computers screen, in `src/app/computers.tsx` and `src/app/tile.tsx`, as
+  design-kit's tile with actions written as its reference writes it, with no rule of Faceplate's
+  own.
 - **Another app.** A gallery or a switcher of any kind.
-- **Ties.** None to React. The snapshots come from kvmd's API, and the tiles need only their images
-  and names.
-- **What a move would take.** If it is a gap, a state on tiled rows for the one in use, with its
-  name for a screen reader.
-- **Outcome.** Unchecked against tiled rows, as of December 27, 2026.
+- **Ties.** None to React. The ports' state and the switch come from kvmd's API, and the tiles need
+  only their names, words and buttons.
+- **What a move would take.** Nothing for the words and the switch. The snapshot is weighed again
+  with the console.
+- **Bytes.** None of Faceplate's own style, since the rules are design-kit's and count against its
+  budgets.
+- **Tests.** `e2e/computers.spec.ts` holds each button's name, the port in use by `aria-current`,
+  the busy button, focus kept through a switch, and no axe findings in light, dark and forced
+  colors. `e2e/layout.spec.ts` holds the tiles inside the body with no sideways scroll at 320 and
+  1280 pixels, at one and two times the text size and under WCAG text spacing.
+- **Outcome.** Covered by design-kit, as of December 29, 2026, with the snapshot that refreshes in
+  place unchecked until the console brings pictures.
 
 ## An on-screen keyboard
 

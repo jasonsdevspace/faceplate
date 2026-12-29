@@ -34,3 +34,6 @@ costs, and what holds it.
 11. [The stand-in replays recorded scenes for the dashboard's
     actions](0011-the-stand-in-replays-recorded-scenes-for-the-dashboards-actions.md): recorded
     scenes, over a model of kvmd's Switch and answers for reads alone.
+12. [Each screen is a file of its own in the extra's
+    folder](0012-each-screen-is-a-file-of-its-own-in-the-extras-folder.md): a file per screen, each
+    with its own first HTML, over a query, a hash and a folder for each screen.

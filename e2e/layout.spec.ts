@@ -304,6 +304,102 @@ test.describe('nothing moves as the values come', () => {
                     });
 });
 
+/** The Computers screen's ports, which stand beside their copy in the room. */
+const portsOf = (page: Page) => page.getByRole('list', { name: 'Computers' }).getByRole('listitem');
+
+/**
+ * Whatever on the Computers screen leaves the body or cuts a word, by its name: a tile outside the
+ * body's box, a button outside its tile's, or a title or detail wider than its box.
+ */
+const tilesOutside = (page: Page) =>
+    page.evaluate(() => {
+        const found: string[] = [];
+        const body = document.querySelector('.dk-app-body')?.getBoundingClientRect();
+        if (!body) return ['no body'];
+        const inside = (inner: DOMRect, outer: DOMRect) =>
+            inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5;
+        const tiles = document.querySelectorAll(
+            '.dk-room > :not(.dk-room-copy) .dk-rows-tiles .dk-row'
+        );
+        if (tiles.length === 0) found.push('no tiles');
+        for (const tile of tiles) {
+            const box = tile.getBoundingClientRect();
+            const title = tile.querySelector('.dk-row-title')?.textContent ?? '';
+            if (!inside(box, body)) found.push(`the tile ${title} leaves the body`);
+            const button = tile.querySelector('button')?.getBoundingClientRect();
+            if (!button || !inside(button, box))
+                found.push(`the button of ${title} leaves its tile`);
+            for (const part of tile.querySelectorAll(
+                '.dk-row-title, .dk-row-detail, .dk-button-label'
+            ))
+                if (part.scrollWidth > part.clientWidth + 0.5)
+                    found.push(`a word is cut in ${part.textContent}`);
+        }
+        return found;
+    });
+
+test.describe('the Computers screen', () => {
+    for (const width of [320, 1280])
+        for (const times of [1, 2])
+            for (const spaced of [false, true])
+                test(`keeps the theme switch still as the ports come, at ${width} pixels and ${times}x text${spaced ? ', under WCAG text spacing' : ''}`, async ({
+                    page,
+                }) => {
+                    await page.setViewportSize({ width, height: 800 });
+                    await page.goto('./');
+                    const releaseSocket = await holdSocket(page, v4plus.events);
+                    const releaseInfo = await holdInfo(page);
+                    await page.goto('computers.html');
+                    await textSize(page, times);
+                    if (spaced) await textSpacing(page);
+                    const theme = page.getByRole('radio', { name: 'System' });
+                    await expect(theme).toBeVisible();
+                    await expect(
+                        page.getByText('Loading Faceplate.', { exact: true })
+                    ).toBeVisible();
+                    const before = (await theme.boundingBox())?.y;
+                    expect(before).toBeGreaterThan(0);
+                    releaseInfo();
+                    await expect(
+                        page.getByText('Loading the computers.', { exact: true })
+                    ).toBeVisible();
+                    expect((await theme.boundingBox())?.y).toBe(before);
+                    releaseSocket();
+                    await expect(portsOf(page)).toHaveCount(4);
+                    expect((await theme.boundingBox())?.y).toBe(before);
+                });
+
+    for (const width of [320, 1280])
+        for (const times of [1, 2])
+            for (const look of ['light', 'dark', 'forced'] as const)
+                test(`fits at ${width} pixels, ${times}x text, ${look}`, async ({ page }) => {
+                    await page.setViewportSize({ width, height: 800 });
+                    await page.emulateMedia(
+                        look === 'forced'
+                            ? { forcedColors: 'active' }
+                            : { colorScheme: look, forcedColors: 'none' }
+                    );
+                    await page.goto('./');
+                    await page.goto('computers.html');
+                    await textSize(page, times);
+                    await expect(portsOf(page)).toHaveCount(4);
+                    expect(await overflow(page)).toEqual([]);
+                    expect(await tilesOutside(page)).toEqual([]);
+                });
+
+    for (const times of [1, 2])
+        test(`fits at 320 pixels and ${times}x text under WCAG text spacing`, async ({ page }) => {
+            await page.setViewportSize({ width: 320, height: 800 });
+            await page.goto('./');
+            await page.goto('computers.html');
+            await textSize(page, times);
+            await textSpacing(page);
+            await expect(portsOf(page)).toHaveCount(4);
+            expect(await overflow(page)).toEqual([]);
+            expect(await tilesOutside(page)).toEqual([]);
+        });
+});
+
 test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing, on the first load', async ({
     page,
 }) => {

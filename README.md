@@ -58,6 +58,8 @@ The decisions that had a real alternative, with the options rejected and what ea
     socket](docs/decisions/0010-the-devices-state-is-one-store-kept-by-the-event-socket.md)
 11. [The stand-in replays recorded scenes for the dashboard's
     actions](docs/decisions/0011-the-stand-in-replays-recorded-scenes-for-the-dashboards-actions.md)
+12. [Each screen is a file of its own in the extra's
+    folder](docs/decisions/0012-each-screen-is-a-file-of-its-own-in-the-extras-folder.md)
 
 Each piece Faceplate builds because design-kit has none that fits has an entry in [the
 ledger](docs/design-kit-gaps.md).
@@ -97,6 +99,9 @@ jobs through the deploy workflow, which publishes the demo to GitHub Pages once 
 `npm run dev` serves the page at `http://localhost:5173/extras/faceplate/`, its path on a device,
 with the stand-in mounted on the same origin and the page behind its login, as kvmd's nginx puts it.
 A visit with no session goes to the stand-in's `/login`, which logs in and returns to the page.
+Each screen is a file of its own there, the overview at `index.html` and the Computers screen at
+`computers.html`, which shows only on a device whose Switch reports ports, as in [the demo's
+Computers screen](https://jasonsdevspace.com/faceplate/computers.html).
 `npm run build` writes the extra to `dist/extra`, laid out as it installs on a device, and
 `npm run build:demo` writes the demo to `dist/demo`, the same page with the stand-in inside it, a
 notice that it shows recorded data and a switch between the two recorded devices.
@@ -104,7 +109,8 @@ notice that it shows recorded data and a switch between the two recorded devices
 
 `npm run e2e` builds both and drives them in Chromium, on a desktop and a phone profile, with two
 workers outside CI. `npm run lighthouse` builds both and audits each, the extra served as a device
-serves it, over HTTPS, whole and uncached, and the demo compressed.
+serves it, over HTTPS, whole and uncached, on the overview and the Computers screen, and the demo
+compressed.
 
 ### The stand-in
 
@@ -125,8 +131,8 @@ each pushed commit changes, as that commit holds it.
 
 ## Project layout
 
-- `src/app/` holds the page, the overview's sections and their words, the device's store and the
-  API client, and `src/demo/` the demo's entry and its page, which runs the stand-in inside the
+- `src/app/` holds the page and its screens, the overview's sections, the Computers screen's ports
+  and their words, the device's store and the API client, and `src/demo/` the demo's entry and its page, which runs the stand-in inside the
   page.
 - `src/stand-in/` holds the stand-in for the kvmd API, its recorded profiles and its tests.
 - `scripts/` holds the stand-in's Node server and its Vite plugin, the servers and the Lighthouse
