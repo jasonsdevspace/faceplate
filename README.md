@@ -27,8 +27,10 @@ entry in [a ledger](docs/design-kit-gaps.md), where it is weighed for a move int
 
 Faceplate supports only the current PiKVM OS. The lowest supported version of kvmd, the service
 behind PiKVM's API, is 4.248, and it rises to the current kvmd with each release. A newer kvmd is
-never refused. Faceplate is designed for a DIY PiKVM V2 with an HDMI-to-CSI bridge and a PiKVM V4
-Plus with the PiKVM Switch. Other models are expected to work, but they are not checked.
+never refused. On an older kvmd, the dashboard shows a notice that says so. The floor is written
+once, in `kvmd-floor.txt`, and a test holds this README and the security policy to it. Faceplate is
+designed for a DIY PiKVM V2 with an HDMI-to-CSI bridge and a PiKVM V4 Plus with the PiKVM Switch.
+Other models are expected to work, but they are not checked.
 
 ## Decisions
 
@@ -83,9 +85,9 @@ stand-in, the page, the demo, the browser tests and the Lighthouse audit, the li
 formatting, a prose check, a check that everything names the Node version in `.nvmrc`, a check that
 npm runs no install scripts or fetches a package from git or an address, the tests, which hold the
 workflows to the rules every workflow follows, the stand-in to kvmd's answers and the built extra to
-its layout and budgets, and then the build. CI's other jobs run `npm run e2e` and
-`npm run lighthouse`. A push to main runs every one of CI's jobs through the deploy workflow, which
-publishes the demo to GitHub Pages once they all pass.
+its layout and budgets, the README and the security policy to the kvmd floor, and then the build.
+CI's other jobs run `npm run e2e` and `npm run lighthouse`. A push to main runs every one of CI's
+jobs through the deploy workflow, which publishes the demo to GitHub Pages once they all pass.
 
 ### The page
 
@@ -121,9 +123,10 @@ each pushed commit changes, as that commit holds it.
   which runs the stand-in inside the page.
 - `src/stand-in/` holds the stand-in for the kvmd API, its recorded profiles and its tests.
 - `scripts/` holds the stand-in's Node server and its Vite plugin, the servers and the Lighthouse
-  audit the checks run, the byte budgets, the real-values check, the build, workflow and lint tests,
-  and the module the tests read the repository with.
+  audit the checks run, the byte budgets, the real-values check, the build, workflow, floor and lint
+  tests, and the module the tests read the repository with.
 - `e2e/` holds the browser tests.
+- `kvmd-floor.txt` names the lowest supported kvmd, which the page and the floor test read.
 - `.github/` holds the workflows, Dependabot's settings, the security policy, the contributing
   guide, and the templates for issues and pull requests.
 - `docs/decisions/` holds the decision records.

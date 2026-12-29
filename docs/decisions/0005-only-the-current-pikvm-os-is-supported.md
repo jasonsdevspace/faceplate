@@ -31,8 +31,8 @@ enforce it:
 - The dashboard reads the same values from `/api/info`, and shows a notice on a device below the
   floor.
 
-The script and the dashboard read the floor from one file, and a test holds the README and the
-security policy to it.
+The script and the dashboard read the floor from one file, `kvmd-floor.txt` at the repository's
+root, and `scripts/floor.test.ts` holds the README and the security policy to it.
 
 ## Consequences
 
@@ -45,4 +45,10 @@ security policy to it.
 
 ## How it is tested
 
+- `scripts/floor.test.ts` holds `kvmd-floor.txt` to one line of numbers, and the README and the
+  security policy to naming its floor and no other kvmd version.
+- `src/app/tests/floor.test.ts` holds the comparison, and `src/app/tests/floor-file.test.ts` holds
+  the page to the file's floor.
+- `e2e/floor.spec.ts` holds the notice on a device below the floor, none at or above it or for a
+  version that does not read as numbers, and the status line after Try again.
 - Review of each pull request.

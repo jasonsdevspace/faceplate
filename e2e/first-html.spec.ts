@@ -6,10 +6,12 @@ import {
     expect,
     expectShown,
     NOTICE,
+    recordWrites,
     SHOWN,
     statusLineOf,
     switchReady,
     test,
+    writesOf,
 } from './support.ts';
 
 /*
@@ -144,20 +146,7 @@ test("keeps the frame's boxes and nodes as the script takes it over, and its wai
 });
 
 test('writes nothing on the status line on the first load, however slow', async ({ page }) => {
-    // Every change to the status line is kept from the first byte, before a test could look.
-    await page.addInitScript(() => {
-        const written: string[] = [];
-        Object.defineProperty(window, 'statusWrites', { value: written });
-        document.addEventListener('DOMContentLoaded', () => {
-            const log = document.querySelector('[role="log"]');
-            if (!log) return;
-            new MutationObserver(() => written.push(log.textContent)).observe(log, {
-                childList: true,
-                subtree: true,
-                characterData: true,
-            });
-        });
-    });
+    await recordWrites(page);
     await page.route('**/api/info', async (route) => {
         // Slower than design-kit's wait, so a loading line would have been written.
         await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -168,7 +157,7 @@ test('writes nothing on the status line on the first load, however slow', async 
     await expectShown(page, SHOWN.v4plus);
     // Long enough after the list for a "loaded" line to have been written.
     await page.waitForTimeout(500);
-    expect(await page.evaluate((): unknown => Reflect.get(window, 'statusWrites'))).toEqual([]);
+    expect(await writesOf(page)).toEqual([]);
     await expect(statusLineOf(page)).toHaveText('');
 });
 

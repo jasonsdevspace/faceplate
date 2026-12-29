@@ -46,11 +46,31 @@ export const answerInfo = async (page: Page, body: string) => {
     return answered;
 };
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null;
+
+/**
+ * An event from kvmd's socket, as JSON text, with `system.kvmd.version` set to `kvmd` where it is an
+ * `info` event that carries `system`, and unchanged otherwise.
+ */
+const withKvmd = (message: string, kvmd: string) => {
+    const parsed: unknown = JSON.parse(message);
+    if (!isObject(parsed) || parsed['event_type'] !== 'info') return message;
+    const event = parsed['event'];
+    const system = isObject(event) ? event['system'] : undefined;
+    const found = isObject(system) ? system['kvmd'] : undefined;
+    if (!isObject(found)) return message;
+    found['version'] = kvmd;
+    return JSON.stringify(parsed);
+};
+
 /**
  * Passes the event socket through to the stand-in, counting each socket's pongs. While `down`
- * says so, each socket closes as soon as it is made, as when the link is down.
+ * says so, each socket closes as soon as it is made, as when the link is down. With `kvmd` given,
+ * each `info` event that carries `system` names that kvmd version, so the socket agrees with an
+ * `/api/info` answered with it, as a device's would.
  */
-export const relaySocket = async (page: Page, down: () => boolean = () => false) => {
+export const relaySocket = async (page: Page, down: () => boolean = () => false, kvmd?: string) => {
     const sockets: { route: WebSocketRoute; pongs: number }[] = [];
     await page.routeWebSocket(SOCKET, (route) => {
         if (down()) {
@@ -63,7 +83,11 @@ export const relaySocket = async (page: Page, down: () => boolean = () => false)
         route.onMessage((message) => server.send(message));
         server.onMessage((message) => {
             if (typeof message === 'string' && message.includes('"pong"')) relayed.pongs += 1;
-            route.send(message);
+            route.send(
+                typeof message === 'string' && kvmd !== undefined
+                    ? withKvmd(message, kvmd)
+                    : message
+            );
         });
     });
     return sockets;
@@ -87,6 +111,29 @@ export const recordSaid = (page: Page) =>
         }).observe(document, { childList: true, subtree: true });
     });
 
+/**
+ * Records every change to the status line's text, in `window.statusWrites`, from the first byte,
+ * before a test could look, so a test can hold the status line to having been given nothing.
+ */
+export const recordWrites = (page: Page) =>
+    page.addInitScript(() => {
+        const written: string[] = [];
+        Object.defineProperty(window, 'statusWrites', { value: written });
+        document.addEventListener('DOMContentLoaded', () => {
+            const log = document.querySelector('[role="log"]');
+            if (!log) return;
+            new MutationObserver(() => written.push(log.textContent)).observe(log, {
+                childList: true,
+                subtree: true,
+                characterData: true,
+            });
+        });
+    });
+
+/** The changes `recordWrites` has recorded. */
+export const writesOf = (page: Page) =>
+    page.evaluate((): unknown => Reflect.get(window, 'statusWrites'));
+
 /** The lines `recordSaid` has recorded. */
 export const saidOf = (page: Page) => page.evaluate((): unknown => Reflect.get(window, 'said'));
 
@@ -103,6 +150,13 @@ export const SHOWN = {
 export const infoWithHost = (host: string) => {
     const body = structuredClone(v4plus.http['/api/info'].body);
     body.result.node.host = host;
+    return JSON.stringify(body);
+};
+
+/** The V4 Plus profile's `/api/info` answer with another kvmd version, as JSON text. */
+export const infoWithVersion = (version: string) => {
+    const body = structuredClone(v4plus.http['/api/info'].body);
+    body.result.system.kvmd.version = version;
     return JSON.stringify(body);
 };
 
