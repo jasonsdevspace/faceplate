@@ -57,8 +57,6 @@ the network. Of the code a browser loads, only the demo's, in `src/demo/`, impor
 - `src/app/tests/live.test.ts` reads both profiles' opening events and their pings and pongs
   through the same two transports, an ended session through both, and a dropped link through the
   stand-in's Node server, with the store and its upkeep the extra ships.
-- `src/app/tests/scenes.test.ts` holds a recorded scene's events reaching the store through the
-  demo's transport, to every socket open and none closed.
 - `scripts/stand-in-plugin.test.ts` holds the dev and preview servers' login, cookie, API and
   socket on one origin, a return address that never leaves the page, and a raw path that resolves
   into `/api/`, which the stand-in answers and never the page.
@@ -67,3 +65,9 @@ the network. Of the code a browser loads, only the demo's, in `src/demo/`, impor
 - `scripts/lint.test.ts` holds the lint rule that refuses an import of the stand-in or the demo from
   the page's code.
 - `e2e/page.spec.ts` drives the extra behind the stand-in's login and the demo at a path of its own.
+
+## Amendments
+
+- December 29, 2026, with the Switch scenes: `src/app/tests/scenes.test.ts` holds a recorded
+  scene's events reaching the store through the demo's transport, to every socket open and none
+  closed.

@@ -32,6 +32,18 @@ const textsOf = (socket: KvmdSocket) => {
     return texts;
 };
 
+/** The page's store, filled by every event the socket hands over. */
+const storeOn = (socket: KvmdSocket) => {
+    const store = createDeviceStore();
+    socket.addEventListener('message', ({ data }) => {
+        const read: unknown = typeof data === 'string' ? JSON.parse(data) : undefined;
+        if (!isFields(read) || !isFields(read['event'])) return;
+        const part = PARTS.find((each: PartName) => each === read['event_type']);
+        if (part) store.apply(part, read['event']);
+    });
+    return store;
+};
+
 const post = (transport: ReturnType<typeof inPageTransport>, scene: Scene) =>
     transport.fetch(
         new Request(
@@ -48,13 +60,7 @@ describe.each(SETTINGS.filter(([name]) => name.startsWith('v4plus')))(
         it('reaches the page’s store at its recorded times', async () => {
             const transport = inPageTransport(profile);
             const socket = transport.openSocket(new URL('api/ws?stream=0', transport.base));
-            const store = createDeviceStore();
-            socket.addEventListener('message', ({ data }) => {
-                const read: unknown = typeof data === 'string' ? JSON.parse(data) : undefined;
-                if (!isFields(read) || !isFields(read['event'])) return;
-                const part = PARTS.find((each: PartName) => each === read['event_type']);
-                if (part) store.apply(part, read['event']);
-            });
+            const store = storeOn(socket);
             await vi.advanceTimersByTimeAsync(1000);
             const response = await post(transport, toEmpty(profile));
             expect(response.status).toBe(200);
@@ -65,7 +71,37 @@ describe.each(SETTINGS.filter(([name]) => name.startsWith('v4plus')))(
             await vi.advanceTimersByTimeAsync(200);
             expect(summary()).toMatchObject({ active_port: 1, synced: true });
             await vi.advanceTimersByTimeAsync(5000);
+            const last = toEmpty(profile).events.findLast(({ event_type }) => event_type === 'hid');
+            const hid = isFields(last?.event) ? last.event : {};
+            expect(store.get().hid).toMatchObject({
+                keyboard: hid['keyboard'],
+                mouse: hid['mouse'],
+            });
             expect(store.get().hid?.['keyboard']).toMatchObject({ online: false });
+            socket.close();
+        });
+
+        it('keeps a scene sent during the opening replay behind the state it changes', async () => {
+            // The scene's events are timed at once, so they fall while the opening events are
+            // still being handed over a task apart.
+            const scene = toEmpty(profile);
+            const now = { ...scene, events: scene.events.map((event) => ({ ...event, at: 0 })) };
+            const transport = inPageTransport({ ...profile, scenes: [now] });
+            const socket = transport.openSocket(new URL('api/ws?stream=0', transport.base));
+            const store = storeOn(socket);
+            let posted = false;
+            socket.addEventListener('message', () => {
+                if (posted) return;
+                posted = true;
+                void post(transport, now);
+            });
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(posted).toBe(true);
+            expect(store.get().switch?.['summary']).toEqual({
+                active_id: '2',
+                active_port: 1,
+                synced: true,
+            });
             socket.close();
         });
 

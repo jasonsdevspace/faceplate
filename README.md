@@ -111,8 +111,8 @@ serves it, over HTTPS, whole and uncached, and the demo compressed.
 The tests run against a stand-in for the kvmd API, which replays answers recorded from two PiKVMs,
 a DIY V2 and a V4 Plus, with every name, serial and address replaced. `npm run stand-in` serves it
 alone on port 8081, or on `STAND_IN_PORT`. `STAND_IN_PROFILE` chooses the device, `v2` or `v4plus`,
-and the V4 Plus when unset. `STAND_IN_STREAM` chooses what the device answered, `idle` with every
-computer off, or `online` with its computer on and its stream watched, and idle when unset. A
+and the V4 Plus when unset. `STAND_IN_STREAM` chooses what the device answered, `idle` with its
+stream unwatched, or `online` with its computer on and its stream watched, and idle when unset. A
 request to switch the active port answers as the device did, from the scenes recorded on it, and
 one with no recording answers 501. The stand-in takes the login `admin` and `admin`.
 

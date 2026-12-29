@@ -4,7 +4,7 @@ import { PASSWORD, USER } from '../login.ts';
 import v2 from '../profiles/v2.json' with { type: 'json' };
 import v4plus from '../profiles/v4plus.json' with { type: 'json' };
 import { ONLINE, settingOf, SETTINGS } from '../settings.ts';
-import { createStandIn, type Profile, type Scene, type Session } from '../stand-in.ts';
+import { createStandIn, type Profile, type Scene, type Session, withStream } from '../stand-in.ts';
 
 /*
  * The recorded scenes: each answer, each event at its recorded time and not before, the answers
@@ -66,6 +66,27 @@ const toEmpty = (profile: Profile): Scene => {
     if (!scene) throw new Error('no scene to an empty port');
     return scene;
 };
+
+/** An object's own entries, or none for any other value. */
+const entriesOf = (value: unknown): [string, unknown][] =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? Object.entries(value)
+        : [];
+
+/** `hid`'s state with a whole `hid` event merged in, two levels deep as kvmd sends the part. */
+const withHid = (state: unknown, event: unknown) =>
+    Object.fromEntries([
+        ...entriesOf(state),
+        ...entriesOf(event).map(([key, each]): [string, unknown] => [
+            key,
+            entriesOf(each).length > 0
+                ? {
+                      ...Object.fromEntries(entriesOf(field(state, key))),
+                      ...Object.fromEntries(entriesOf(each)),
+                  }
+                : each,
+        ]),
+    ]);
 
 /** Every path to a value in a JSON value that is not an object, with the value as JSON. */
 const leaves = (value: unknown, path = ''): [string, string][] =>
@@ -151,23 +172,20 @@ describe.each(SETTINGS)('the %s scenes', (_name, profile) => {
         ['POST', 'port=2'],
         ['POST', ''],
         ['GET', 'port=0'],
-    ])(
-        'answer %s %j, which no scene holds, with the stand-in’s own refusal',
-        async (method, query) => {
-            const standIn = createStandIn(profile);
-            const { frames } = heard(sessionOf(standIn));
-            const response = await standIn.fetch(
-                new Request(`${BASE}/api/switch/set_active?${query}`, { method, headers: LOGIN })
-            );
-            expect(response.status).toBe(501);
-            const body: unknown = await response.json();
-            expect(field(body, 'ok')).toBe(false);
-            expect(field(body, 'result', 'error')).toBe('NotRecordedError');
-            expect(field(body, 'result', 'error_msg')).toContain('/api/switch/set_active');
-            await vi.advanceTimersByTimeAsync(5000);
-            expect(frames).toEqual([]);
-        }
-    );
+    ])('answer %s %j, which no scene holds, with 501 NotRecordedError', async (method, query) => {
+        const standIn = createStandIn(profile);
+        const { frames } = heard(sessionOf(standIn));
+        const response = await standIn.fetch(
+            new Request(`${BASE}/api/switch/set_active?${query}`, { method, headers: LOGIN })
+        );
+        expect(response.status).toBe(501);
+        const body: unknown = await response.json();
+        expect(field(body, 'ok')).toBe(false);
+        expect(field(body, 'result', 'error')).toBe('NotRecordedError');
+        expect(field(body, 'result', 'error_msg')).toContain('/api/switch/set_active');
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(frames).toEqual([]);
+    });
 
     it('send every event to each socket listening, and none to one that stopped', async () => {
         const standIn = createStandIn(profile);
@@ -186,11 +204,14 @@ describe.each(SETTINGS)('the %s scenes', (_name, profile) => {
 
     it('stop every event still to come once closed', async () => {
         const standIn = createStandIn(profile);
+        const before = await read(standIn, '/api/switch');
         const { frames } = heard(sessionOf(standIn));
         await standIn.fetch(requestFor(firstScene(profile)));
         standIn.close();
+        expect(vi.getTimerCount()).toBe(0);
         await vi.advanceTimersByTimeAsync(5000);
         expect(frames).toEqual([]);
+        expect(await read(standIn, '/api/switch')).toEqual(before);
     });
 
     it('answer the snapshot 503, since no picture is kept, a known difference from an online device', async () => {
@@ -212,8 +233,11 @@ describe.each(SETTINGS.filter(([name]) => name.startsWith('v4plus')))(
             return standIn;
         };
 
-        it('leaves the keyboard and the mouse offline', async () => {
+        it('leaves /api/hid as its last hid event left it, the keyboard and mouse offline', async () => {
+            const last = toEmpty(profile).events.findLast(({ event_type }) => event_type === 'hid');
+            const before = await read(createStandIn(profile), '/api/hid');
             const hid = await read(await played(), '/api/hid');
+            expect(hid).toEqual(withHid(before, last?.event));
             expect([field(hid, 'keyboard', 'online'), field(hid, 'mouse', 'online')]).toEqual([
                 false,
                 false,
@@ -243,10 +267,36 @@ describe.each(SETTINGS.filter(([name]) => name.startsWith('v4plus')))(
             );
         });
 
-        it('answers the same request again, from the port it left the Switch on, with the refusal', async () => {
+        it('answers the same request again, from the port it left the Switch on, with 501', async () => {
             const standIn = await played();
             const response = await standIn.fetch(requestFor(toEmpty(profile)));
             expect(response.status).toBe(501);
+        });
+
+        it('answers the same request sent again before its first event with 501, as the Switch is going to that port', async () => {
+            const standIn = createStandIn(profile);
+            const { frames } = heard(sessionOf(standIn));
+            expect((await standIn.fetch(requestFor(toEmpty(profile)))).status).toBe(200);
+            expect((await standIn.fetch(requestFor(toEmpty(profile)))).status).toBe(501);
+            await vi.advanceTimersByTimeAsync(lastOf(toEmpty(profile)) + 1);
+            expect(frames).toHaveLength(toEmpty(profile).events.length);
+        });
+
+        it('plays a switch back sent before the first has finished as from the port the first goes to', async () => {
+            const standIn = createStandIn(profile);
+            const back = profile.scenes?.find(
+                ({ name }) => name === 'to the port with a computer on'
+            );
+            if (!back) throw new Error('no scene back to the computer');
+            await standIn.fetch(requestFor(toEmpty(profile)));
+            expect((await standIn.fetch(requestFor(back))).status).toBe(200);
+            await vi.advanceTimersByTimeAsync(Math.max(lastOf(toEmpty(profile)), lastOf(back)) + 1);
+            expect(field(await read(standIn, '/api/switch'), 'summary')).toEqual(
+                field(
+                    back.events.findLast(({ event_type }) => event_type === 'switch')?.event,
+                    'summary'
+                )
+            );
         });
     }
 );
@@ -282,6 +332,12 @@ describe.each(Object.entries(ONLINE))('the %s online answers', (name, online) =>
         expect(onlineFrames.filter((frame) => field(frame, 'event_type') !== 'streamer')).toEqual(
             idleFrames.filter((frame) => field(frame, 'event_type') !== 'streamer')
         );
+    });
+});
+
+describe('a profile with no online answers', () => {
+    it('refuses the online setting, naming the profile', () => {
+        expect(() => withStream(v4plus, 'online')).toThrow(/\bv4plus\b/);
     });
 });
 

@@ -146,7 +146,9 @@ export const standInHandlers = (profile) => {
             return;
         }
         sockets.handleUpgrade(incoming, socket, head, (client) => {
-            // A scene's events go to every open socket, as kvmd sends a change to each.
+            // A scene's events go to every open socket, as kvmd sends a change to each. The opening
+            // events are read here, as the listening starts, so an event a scene sends while the
+            // upgrade is answered is in them, and each later one follows them.
             const stop = session.listen((frame) => client.send(frame));
             client.on('close', stop);
             client.on('message', (data, isBinary) => {

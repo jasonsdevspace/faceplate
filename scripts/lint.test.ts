@@ -87,6 +87,28 @@ describe('the lint on the stand-in', { timeout: 30_000 }, () => {
         expect(await nodeRulesBroken(code, PROBE)).toEqual([]);
     });
 
+    // Reading a file's config starts no TypeScript program, so it can name stand-in.ts without
+    // standing a probe in for it.
+    it.each(['src/stand-in/stand-in.ts', 'src/stand-in/login.ts'])(
+        'holds %s to the same Node rules as the probe',
+        async (file) => {
+            const rulesOf = async (path: string) => {
+                const config: unknown = await eslint.calculateConfigForFile(path);
+                const rules: unknown =
+                    typeof config === 'object' && config !== null && 'rules' in config
+                        ? config.rules
+                        : undefined;
+                return [...NODE_RULES].map((rule): [string, unknown] => [
+                    rule,
+                    typeof rules === 'object' && rules !== null
+                        ? Object.getOwnPropertyDescriptor(rules, rule)?.value
+                        : undefined,
+                ]);
+            };
+            expect(await rulesOf(file)).toEqual(await rulesOf(PROBE));
+        }
+    );
+
     it('allows the core as it is', async () => {
         const results = await eslint.lintFiles(['src/stand-in/*.ts']);
         expect(results.flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId))).toEqual([]);

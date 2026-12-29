@@ -3,8 +3,9 @@
  *
  * It takes a web `Request` and returns a `Response`, and opens a socket session the same way, so
  * the dev server's Node adapter and the demo's page-side transport both run it as it is. It imports
- * nothing from Node for that reason. An instance holds the device's answers as a scene leaves them,
- * and a login holds only the fixed token every instance shares.
+ * nothing from Node for that reason. An instance holds the device's answers and opening events as
+ * the scenes played so far have left them, and a login holds only the fixed token every instance
+ * shares.
  */
 import { isOwnLogin, type Login, loginOf, SESSION_COOKIE } from './login.ts';
 
@@ -60,7 +61,11 @@ export type Stream = 'idle' | 'online';
 
 /** A socket a client opened with a good login. */
 export interface Session {
-    /** The opening events, each as the JSON text kvmd sends, in the order they were recorded. */
+    /**
+     * The opening events, each as the JSON text kvmd sends, in the order they were recorded, as the
+     * scenes played so far have left them when read. An adapter reads them as it starts to listen,
+     * so no event a scene sends falls between the two.
+     */
     readonly frames: readonly string[];
     /** The answer to a message from the client, or undefined when kvmd sends none. */
     receive(message: string | Uint8Array): string | Uint8Array | undefined;
@@ -164,9 +169,9 @@ const patched = (target: unknown, patch: unknown): unknown => {
 };
 
 /**
- * The profile as the device answered with its computer on and its stream online. A profile with
- * no online scenes keeps its idle ones, as the V2's, whose Switch request does nothing whatever
- * the stream.
+ * The profile in one setting, idle as recorded, or online as the device answered with its computer
+ * on and its stream online. A profile with no online scenes keeps its idle ones, as the V2's, whose
+ * Switch request does nothing whatever the stream.
  */
 export const withStream = (profile: Profile, stream: Stream, online?: Online): Profile => {
     if (stream === 'idle') return profile;
@@ -236,29 +241,40 @@ export const createStandIn = (profile: Profile): StandIn => {
     // The answers and the opening events as the scenes played so far have left them, so a read or
     // a socket opened after a scene sees the state the device reported after it.
     const answers = new Map(Object.entries(profile.http));
+    // The answers as they will stand once every event already scheduled is sent. A scene is matched
+    // against these, as kvmd carries out a command behind the one before it, so a second switch
+    // sent before the first has finished starts from the port the first goes to.
+    let due = new Map(answers);
     let opening: readonly RecordedEvent[] = profile.events;
     const listeners = new Set<(frame: string) => void>();
     const timers = new Set<ReturnType<typeof setTimeout>>();
 
     const resultOf = (path: string): unknown => {
-        const body = answers.get(path)?.body;
+        const body = due.get(path)?.body;
         return isRecord(body) ? body['result'] : undefined;
     };
 
+    const partOf = (event: RecordedEvent) =>
+        Object.hasOwn(EVENT_PARTS, event.event_type) ? EVENT_PARTS[event.event_type] : undefined;
+
+    /** Merges an event into the answer of its endpoint in `held`. */
+    const mergeInto = (held: Map<string, RecordedAnswer>, event: RecordedEvent) => {
+        const part = partOf(event);
+        const answer = part && held.get(part.path);
+        if (part && answer && isRecord(answer.body))
+            held.set(part.path, {
+                ...answer,
+                body: {
+                    ...answer.body,
+                    result: merged(answer.body['result'], event.event, part.depth),
+                },
+            });
+    };
+
     const apply = (event: TimedEvent) => {
-        const part = Object.hasOwn(EVENT_PARTS, event.event_type)
-            ? EVENT_PARTS[event.event_type]
-            : undefined;
+        const part = partOf(event);
         if (part) {
-            const answer = answers.get(part.path);
-            if (answer && isRecord(answer.body))
-                answers.set(part.path, {
-                    ...answer,
-                    body: {
-                        ...answer.body,
-                        result: merged(answer.body['result'], event.event, part.depth),
-                    },
-                });
+            mergeInto(answers, event);
             const at = opening.findIndex(({ event_type }) => event_type === event.event_type);
             if (at !== -1)
                 opening = opening.map((each, index) =>
@@ -293,6 +309,7 @@ export const createStandIn = (profile: Profile): StandIn => {
         );
         if (!scene) return notRecorded(request, url);
         for (const event of scene.events) {
+            mergeInto(due, event);
             const timer = setTimeout(() => {
                 timers.delete(timer);
                 apply(event);
@@ -331,7 +348,9 @@ export const createStandIn = (profile: Profile): StandIn => {
             if (pathOf(request) !== SOCKET_PATH) return notFound();
             return (
                 refusal(loginOf(request.headers)) ?? {
-                    frames: opening.map((event) => JSON.stringify(event)),
+                    get frames() {
+                        return opening.map((event) => JSON.stringify(event));
+                    },
                     receive: answer,
                     listen: (send) => {
                         listeners.add(send);
@@ -344,6 +363,7 @@ export const createStandIn = (profile: Profile): StandIn => {
             for (const timer of timers) clearTimeout(timer);
             timers.clear();
             listeners.clear();
+            due = new Map(answers);
         },
     };
 };

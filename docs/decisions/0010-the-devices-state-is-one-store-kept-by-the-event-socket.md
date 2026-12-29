@@ -36,9 +36,8 @@ Option A.
   `hw`. The client puts them back where the socket sends them, kvmd's `get_state_legacy` read in
   reverse, and keeps no `hw`, so the store fills its `info` from the one answer and the socket's
   `info` events replace it field by field. `/api/info?legacy=0` gives the socket's shape directly,
-  but the stand-in serves a read by its path alone, as record 11 keeps the query for a scene, and
-  both profiles recorded the legacy answer, so reading it would take a new recording on both
-  devices for the same fields.
+  but the stand-in serves by path alone and both profiles recorded the legacy answer, so reading it
+  would take a new recording on both devices for the same fields.
 - The overview says an alert on the status line when the store shows undervoltage or throttling
   start now, or a monitored fan fail or go unread. A value's first arrival, a whole state that
   brings the same value again and an end say nothing, since the overview compares the store before
@@ -126,3 +125,9 @@ Option A.
   kvmd shown, at 320 and 1280 pixels and one and two times the text size.
 - No screen puts a value other users set in an address yet, so no test holds the
   `URLSearchParams` rule.
+
+## Amendments
+
+- December 29, 2026, with the Switch scenes: the stand-in serves a read by its path alone, and
+  record 11 keys a scene by its query as well, so reading `/api/info?legacy=0` would still take a
+  new recording on both devices.

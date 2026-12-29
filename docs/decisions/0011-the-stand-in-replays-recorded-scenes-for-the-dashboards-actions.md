@@ -27,14 +27,15 @@ Option A.
 
 - A scene is keyed by its request's method, path and query and by the fields of the answers it
   started from, and answers with its recorded answer, then sends its events to every open socket
-  at their recorded times. A read is still served by its path alone, which amends record 10's
-  line that the stand-in serves by path alone.
+  at their recorded times. A request sent while a scene's events are still coming is matched
+  against the state they will leave, as kvmd carries out a command behind the one before it. A
+  read is still served by its path alone, as record 10's amendment says.
 - Each event a scene sends is merged into its endpoint's answer and into the opening event of its
   type, to the depth record 10's store merges it, so a later read and a socket opened later see
   the state the device reported after it. The recordings show the merge equals what the device
   answered after.
-- A request no scene holds answers 501 `NotRecordedError`, an answer no kvmd sends, and is
-  recorded on a device rather than written from kvmd's source.
+- A request no scene holds answers 501 `NotRecordedError`, an answer no kvmd sends, so a missing
+  recording shows itself. Its answer is recorded on a device, never written from kvmd's source.
 - Events no action caused, such as `info`'s readings every few seconds, are left out of a scene.
 - Each profile's online answers are merge patches over its idle ones, and one setting,
   `STAND_IN_STREAM`, chooses between them. The demo stays idle.
@@ -43,12 +44,12 @@ Option A.
 
 ## Consequences
 
-- The demo grows by 954 bytes, to 87,343 of its 90,000, and the extra not at all.
+- The demo grows by 1,040 bytes, to 87,429 of its 90,000, and the extra not at all.
 - An instance of the stand-in holds state, the answers and opening events as its scenes have left
   them, so a test that plays a scene makes its own, and a server that stops stops its scenes.
 - Each new action, and each port or state a screen can reach, is a recording on a device before a
   screen is built on it.
-- Replay takes the device's own time, up to about 4 seconds, so a test steps a fake clock or waits
+- Replay takes the device's own time, up to 4.3 seconds, so a test steps a fake clock or waits
   on the result.
 - The merge depths live in the core and in the page's store, and a test holds the two equal.
 
@@ -63,5 +64,6 @@ Option A.
   each value of `STAND_IN_STREAM` for each profile.
 - `src/app/tests/scenes.test.ts` holds a scene reaching the page's store through the demo's
   transport, a closed `InPageSocket` hearing none of it, and the two depth tables equal.
-- `npm run test:real-values` and `src/stand-in/tests/profiles.test.ts` hold every scene and
-  online answer to the placeholders.
+- `npm run test:real-values` holds every scene and online answer free of the devices' real
+  values, and `src/stand-in/tests/profiles.test.ts` holds their addresses to documentation and
+  loopback ones.
