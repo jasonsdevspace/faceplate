@@ -13,7 +13,7 @@ type Named = keyof typeof PROFILES;
 
 /**
  * The demo has no login to open, since it logs in by kvmd's headers. One function for the page's
- * life, since the Device section loads again whenever the one it is handed changes.
+ * life, since the overview loads again whenever the one it is handed changes.
  */
 const OPEN_LOGIN = () => undefined;
 
@@ -31,7 +31,7 @@ const Demo = () => {
                 <Callout title="This demo shows recorded data" headingLevel={2}>
                     <p>
                         Faceplate runs on a PiKVM, a small device that lets you use another computer
-                        from a browser. None is connected here. The data under Device was recorded
+                        from a browser. None is connected here. What this page shows was recorded
                         from two real PiKVMs, with their names and addresses replaced.
                     </p>
                     <ChoiceField

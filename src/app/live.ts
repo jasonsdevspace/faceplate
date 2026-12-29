@@ -64,6 +64,15 @@ const WHOLE_ONLY: Readonly<Record<Exclude<PartName, 'info'>, string>> = {
     switch: 'model',
 };
 
+/**
+ * Whether the store holds a part's whole state, by the field only a whole state holds, so a screen
+ * never reads a change that came before it as the part.
+ */
+export const hasWhole = (state: DeviceState, part: Exclude<PartName, 'info'>): boolean => {
+    const fields = state[part];
+    return fields !== undefined && Object.hasOwn(fields, WHOLE_ONLY[part]);
+};
+
 /** The fields of `info`, one for each of kvmd's info submanagers. */
 const INFO_FIELDS = ['system', 'auth', 'meta', 'extras', 'health', 'uptime', 'node', 'fan'];
 
