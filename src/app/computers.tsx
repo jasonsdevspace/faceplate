@@ -19,8 +19,10 @@ import { Tile } from './tile.tsx';
 export const SYNC_DEADLINE = 8000;
 
 /**
- * How long a switch runs before the other ports are drawn off, `--dk-wait`, as a busy button
- * waits before it is drawn off, so a switch as fast as the recorded ones shows nothing.
+ * How long a switch runs before the other ports are drawn off, in milliseconds. It matches
+ * `--dk-wait`, which a busy button waits before it is drawn busy, and is a number here since a
+ * script cannot wait on a custom property, so a switch as fast as the recorded ones draws no port
+ * off.
  */
 const WAIT = 400;
 

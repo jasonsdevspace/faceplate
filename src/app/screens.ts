@@ -15,9 +15,12 @@ export const SCREENS: Readonly<Record<Screen, { readonly file: string; readonly 
 /** The screens in the order their tabs take. */
 export const ORDER: readonly Screen[] = ['overview', 'computers'];
 
-/** The screen an address opens: the Computers screen at its file, the overview anywhere else. */
+/**
+ * The screen an address opens: the Computers screen at its file, with or without `.html`, since
+ * GitHub Pages and Vite's dev server serve the file at both, and the overview anywhere else.
+ */
 export const screenAt = (pathname: string): Screen =>
-    pathname.endsWith(`/${SCREENS.computers.file}`) ? 'computers' : 'overview';
+    /\/computers(\.html)?$/.test(pathname) ? 'computers' : 'overview';
 
 /** A screen's title, which its file's `<title>` and the page's `document.title` take. */
 export const screenTitle = (screen: Screen): string =>

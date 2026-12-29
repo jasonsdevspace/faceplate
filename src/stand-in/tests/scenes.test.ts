@@ -398,3 +398,22 @@ describe('a profile with no online scenes', () => {
         expect(settingOf(v2, 'online').scenes).toEqual(v2.scenes);
     });
 });
+
+describe('scenes a profile leaves out', () => {
+    it('are loaded again by the next switch when a load fails, which then answers from them', async () => {
+        const scenes = V4PLUS.scenes ?? [];
+        let loads = 0;
+        const later = () => {
+            loads += 1;
+            return loads === 1
+                ? Promise.reject(new Error('the scenes did not load'))
+                : Promise.resolve(scenes);
+        };
+        const standIn = createStandIn({ ...V4PLUS, scenes: [] }, later);
+        const scene = toEmpty(V4PLUS);
+        await expect(standIn.fetch(requestFor(scene))).rejects.toThrow('the scenes did not load');
+        expect((await standIn.fetch(requestFor(scene))).status).toBe(200);
+        expect(loads).toBe(2);
+        standIn.close();
+    });
+});

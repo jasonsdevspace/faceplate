@@ -150,9 +150,13 @@ test('shows the danger callout with a reload when the chunk fails, and the page 
         'Faceplate might have been updated since this tab opened, or you were signed out.'
     );
     await expect(alert).toHaveCount(1);
-    await expect(callout.getByRole('button', { name: 'Reload the page' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Computers' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Screens' })).toBeVisible();
+    const reloaded = page.waitForRequest((request) =>
+        new URL(request.url()).pathname.endsWith('/computers.html')
+    );
+    await callout.getByRole('button', { name: 'Reload the page' }).click();
+    await reloaded;
 });
 
 test('turns every button off while the socket is not holding, and sends nothing', async ({
@@ -542,20 +546,16 @@ const STATES: [string, (page: Page) => Promise<void>][] = [
 ];
 
 for (const [state, reach] of STATES)
-    test(`passes axe ${state}, in light, dark and forced colors at 320 and 1280 pixels`, async ({
-        page,
-    }) => {
-        await reach(page);
-        const found: string[] = [];
-        for (const width of [320, 1280])
-            for (const look of ['light', 'dark', 'forced'] as const) {
+    for (const width of [320, 1280])
+        for (const look of ['light', 'dark', 'forced'] as const)
+            test(`passes axe ${state}, ${look}, at ${width} pixels`, async ({ page }) => {
+                // The look is set before the page draws, so no transition runs while axe reads.
                 await page.setViewportSize({ width, height: 800 });
                 await page.emulateMedia(
                     look === 'forced'
                         ? { forcedColors: 'active' }
                         : { colorScheme: look, forcedColors: 'none' }
                 );
-                found.push(...(await axeFindings(page)).map((line) => `${width} ${look}: ${line}`));
-            }
-        expect(found).toEqual([]);
-    });
+                await reach(page);
+                expect(await axeFindings(page)).toEqual([]);
+            });

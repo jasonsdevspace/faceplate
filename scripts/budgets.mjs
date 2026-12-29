@@ -13,8 +13,8 @@
 export const BUDGETS = {
     extra: {
         script: {
-            raw: { limit: 265_000, measured: 262_891 },
-            gzip: { limit: 85_000, measured: 75_778 },
+            raw: { limit: 265_000, measured: 263_070 },
+            gzip: { limit: 85_000, measured: 82_833 },
         },
         style: {
             raw: { limit: 160_000, measured: 143_125 },
@@ -28,11 +28,11 @@ export const BUDGETS = {
     computers: {
         script: {
             raw: { limit: 5000, measured: 4358 },
-            gzip: { limit: 2500, measured: 2173 },
+            gzip: { limit: 2500, measured: 2174 },
         },
     },
     demo: {
-        script: { gzip: { limit: 90_000, measured: 79_983 } },
+        script: { gzip: { limit: 90_000, measured: 89_733 } },
         style: { gzip: { limit: 22_000, measured: 19_425 } },
     },
     /** The largest paint a visit counts as good, in milliseconds, for both. */

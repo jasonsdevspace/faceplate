@@ -67,25 +67,23 @@ to design-kit's conventions.
 
 ## A grid of screen thumbnails
 
-- **What it does.** Shows each computer on the PiKVM Switch, with its state and a way to pick one,
-  and once the console brings pictures, a snapshot of each.
+- **What it does.** Shows each computer on the PiKVM Switch, with its state and a way to pick one.
 - **Closest design-kit piece.** Tiled rows, `dk-rows-tiles`, with one `dk-button` in each tile's
   `dk-row-actions` group. design-kit's button draws the computer in use by `current`, as a place,
   with `aria-current` and `Highlight` in forced colors, and a switch under way by `busy`, which says
   its words once the wait is long and stops a second press. A tile that is itself a button has
-  neither state, so each tile holds a button instead. A snapshot that refreshes in place without
-  moving focus or being announced each time is not yet weighed, since kvmd gives a snapshot of the
-  active port alone and the pictures wait for the console's stream.
+  neither state, so each tile holds a button instead. A snapshot of each port that refreshes in place
+  is unchecked, since kvmd gives a snapshot of the active port alone.
 - **Where it lives.** The Computers screen, in `src/app/computers.tsx` and `src/app/tile.tsx`, as
   design-kit's tile with actions written as its reference writes it, with no rule of Faceplate's
   own.
 - **Another app.** A gallery or a switcher of any kind.
 - **Ties.** None to React. The ports' state and the switch come from kvmd's API, and the tiles need
   only their names, words and buttons.
-- **What a move would take.** Nothing for the words and the switch. The snapshot is weighed again
-  with the console.
-- **Bytes.** None of Faceplate's own style, since the rules are design-kit's and count against its
-  budgets.
+- **What a move would take.** Nothing, since the tile with actions and its button cover the words
+  and the switch.
+- **Bytes.** None of Faceplate's own style, since the rules are design-kit's. The Computers chunk
+  is 2,174 bytes gzipped.
 - **Tests.** `e2e/computers.spec.ts` holds each button's name, the port in use by `aria-current`,
   the busy button, focus kept through a switch, and no axe findings in light, dark and forced
   colors. `e2e/layout.spec.ts` holds the tiles inside the body with no sideways scroll at 320 and

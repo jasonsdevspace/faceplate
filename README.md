@@ -132,8 +132,8 @@ each pushed commit changes, as that commit holds it.
 ## Project layout
 
 - `src/app/` holds the page and its screens, the overview's sections, the Computers screen's ports
-  and their words, the device's store and the API client, and `src/demo/` the demo's entry and its page, which runs the stand-in inside the
-  page.
+  and their words, the device's store and the API client, and `src/demo/` the demo's entry and its
+  page, which runs the stand-in inside the page.
 - `src/stand-in/` holds the stand-in for the kvmd API, its recorded profiles and its tests.
 - `scripts/` holds the stand-in's Node server and its Vite plugin, the servers and the Lighthouse
   audit the checks run, the byte budgets, the real-values check, the build, workflow, floor and lint

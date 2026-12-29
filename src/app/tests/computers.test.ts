@@ -6,6 +6,7 @@ import { field } from '../kvmd.ts';
 import { isFields } from '../live.ts';
 import { portCount } from '../port-count.ts';
 import { titleOf, wordsOf } from '../ports.ts';
+import { screenAt } from '../screens.ts';
 
 /*
  * What the Computers screen says of each port, from the Switch's state, and how many ports it
@@ -88,5 +89,20 @@ describe('the ports the screen shows', () => {
         ['from a change alone', { switch: { summary: { active_port: 1 } } }],
     ])('are not known %s', (_name, state) => {
         expect(portCount(state)).toBeUndefined();
+    });
+});
+
+describe('the screen an address opens', () => {
+    it.each([
+        ['/extras/faceplate/computers.html', 'computers'],
+        // GitHub Pages and Vite's dev server serve the file without its extension too.
+        ['/faceplate/computers', 'computers'],
+        ['/faceplate/computers.html', 'computers'],
+        ['/extras/faceplate/', 'overview'],
+        ['/faceplate/index.html', 'overview'],
+        ['/faceplate/computers/', 'overview'],
+        ['/faceplate/my-computers', 'overview'],
+    ])('%s opens the %s', (pathname, screen) => {
+        expect(screenAt(pathname)).toBe(screen);
     });
 });

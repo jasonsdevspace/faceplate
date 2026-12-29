@@ -624,13 +624,7 @@ const Tabs = ({ screen, go }: { readonly screen: Screen; readonly go: (to: Scree
                         aria-current={each === screen ? 'page' : undefined}
                         onClick={(event) => {
                             // A click that asks for a new tab or window is the browser's.
-                            if (
-                                event.button !== 0 ||
-                                event.metaKey ||
-                                event.ctrlKey ||
-                                event.shiftKey ||
-                                event.altKey
-                            )
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
                                 return;
                             event.preventDefault();
                             go(each);
@@ -683,10 +677,17 @@ const Frame = ({
             window.history.replaceState(null, '', SCREENS.overview.file);
             setScreen('overview');
             say('This PiKVM has no Switch, so Faceplate shows its overview.');
-            // The Switch went away under the visitor, so focus goes with the screen.
-            if (shownPorts.current) arrived();
+            // The Switch went away under the visitor, so focus goes with the screen, unless the
+            // visitor is elsewhere on the page, such as the demo's device picker.
+            const focused = document.activeElement;
+            const section = document.getElementById(heading)?.closest('section');
+            if (
+                shownPorts.current &&
+                (focused === null || focused === document.body || section?.contains(focused))
+            )
+                arrived();
         }
-    }, [screen, ports, setScreen, say, arrived]);
+    }, [screen, ports, setScreen, say, arrived, heading]);
     const go = (to: Screen) => {
         if (to !== screen) {
             window.history.pushState(null, '', SCREENS[to].file);

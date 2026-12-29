@@ -8,8 +8,10 @@ import {
     expect,
     expectShown,
     infoBodyOf,
+    isObject,
     NOTICE,
     recordSaid,
+    relaySocket,
     saidOf,
     SHOWN,
     SOCKET,
@@ -164,7 +166,26 @@ test('opens the overview at the Computers address on a device with no Switch, an
     expect(chunk).toEqual([]);
 });
 
-test('opens the overview when the Switch goes away on the Computers screen, focus on its heading', async ({
+test('opens the overview when the Switch goes away under a port, focus on its heading', async ({
+    page,
+}) => {
+    const sockets = await relaySocket(page);
+    await recordSaid(page);
+    await page.goto('./');
+    await page.goto('computers.html');
+    const list = page.getByRole('list', { name: 'Computers' });
+    await expect(list.getByRole('listitem')).toHaveCount(4);
+    await list.getByRole('button').nth(1).focus();
+    const whole = v4plus.events.find(({ event_type }) => event_type === 'switch');
+    const event = { ...(isObject(whole?.event) ? whole.event : {}), model: { ports: [] } };
+    sockets.at(-1)?.route.send(JSON.stringify({ event_type: 'switch', event }));
+    await expect(page).toHaveURL(/\/extras\/faceplate\/$/);
+    await expect(overviewHeading(page)).toBeFocused();
+    await expect.poll(() => saidTimes(page, NO_SWITCH)).toBe(1);
+    await expect(tabsOf(page)).toHaveCount(0);
+});
+
+test('opens the overview when the demo switches to the V2 on the Computers screen, focus kept on the picker', async ({
     page,
 }) => {
     const chunk = countChunk(page);
@@ -174,12 +195,13 @@ test('opens the overview when the Switch goes away on the Computers screen, focu
         4
     );
     await switchReady(page);
-    await page.getByRole('radio', { name: NOTICE.v2 }).check();
+    const picked = page.getByRole('radio', { name: NOTICE.v2 });
+    await picked.check();
     await expect(page).toHaveURL(DEMO);
     await expect(page).toHaveTitle('Faceplate');
     await expectShown(page, SHOWN.v2);
-    await expect(overviewHeading(page)).toBeFocused();
     await expect.poll(() => saidTimes(page, NO_SWITCH)).toBe(1);
+    await expect(picked).toBeFocused();
     await expect(tabsOf(page)).toHaveCount(0);
     expect(chunk).toHaveLength(1);
 });

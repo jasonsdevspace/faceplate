@@ -30,6 +30,7 @@ export const Tile = ({
                 <span className="dk-row-title" id={titleId} translate={own ? 'no' : undefined}>
                     {title}
                 </span>
+                <span className="dk-visually-hidden">,</span>{' '}
                 <span className="dk-row-detail" id={detail}>
                     {words}
                 </span>

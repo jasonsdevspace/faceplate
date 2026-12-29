@@ -38,14 +38,15 @@ way to the overview by `history.replaceState`.
 - Each screen adds a file to the extra, about 7 kB, sent only when it is opened.
 - The store and the socket outlive a screen change, since the page never reloads for one.
 - A screen's code that only a device with the hardware needs is a chunk. Vite's helper for a
-  dynamic import, 1,873 bytes, then sits in the entry, so every device sends about 6 kB more raw
-  script on every visit than before the first screen, whether or not it has a Switch. The extra's
-  raw limit rose from 260,000 to 265,000 for it.
-- The demo keeps its recorded scenes out of its entry, in a JSON file of their own that it loads on
-  its first request that is not a GET, so a recording adds to that file and not to every visit. The
+  dynamic import, 1,873 bytes, then sits in the entry every device sends, whether or not it has a
+  Switch. With the tab bar and the load above the screens, the entry grew by 7,262 bytes raw, to
+  263,070. The extra's raw limit rose from 260,000 to 265,000 for the helper.
+- The demo keeps its recorded scenes out of its entry, in a chunk of their own, built from
+  `v4plus-scenes.json`, that it loads on its first request that is not a GET, so a recording adds to that file and not to every visit. The
   next screen's scenes go into the same file.
 - A screen whose content waits for the device draws a line of its own in its first HTML, so its
-  largest paint does not wait for the data. The Lighthouse audit of each address holds it.
+  largest paint does not wait for the data. The Lighthouse audit of the extra's Computers address holds
+  it.
 - Each file's source is the same shell, so a test holds the shells equal.
 - Addresses end in `.html`, which the README's links show.
 - kvmd's login opens the PiKVM's start page, so a signed-out visit to any screen's address lands
@@ -54,10 +55,13 @@ way to the overview by `history.replaceState`.
 ## How it is tested
 
 - `e2e/screens.spec.ts` holds each screen's address, Back and Forward, a reload on each screen,
-  focus on the new screen's heading by a tab and by Back and Forward, a press with a modifier or a
-  middle click left to the browser, each file's `<title>`, and the overview in place of the
-  Computers screen on the V2.
+  focus on the new screen's heading after a tab press, a press with a modifier or a middle click
+  left to the browser, each file's `<title>`, and the overview in place of the Computers screen on
+  the V2.
+- `e2e/computers.spec.ts` holds focus on the heading of the screen Back and Forward open.
 - `e2e/first-html.spec.ts` holds the Computers file's first HTML kept through hydration.
-- `scripts/build-output.test.ts` holds both files loading the same entry and style, one other
-  script for the chunk, and no other HTML file.
+- `scripts/build-output.test.ts` holds both files built from one shell and loading the same entry
+  and style, each file's `<title>`, no other HTML file, the Computers chunk as the extra's one other
+  script and within its own budgets, and every scene out of the demo's entry, in the one other
+  chunk.
 - `npm run lighthouse` audits the Computers address on the V4 Plus.

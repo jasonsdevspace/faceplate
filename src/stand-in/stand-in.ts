@@ -236,8 +236,9 @@ export const sceneKey = (method: string, path: string, query: string): string =>
 
 /**
  * A stand-in for one profile. `later` loads scenes the profile leaves out, as the demo keeps the V4
- * Plus's out of its entry. It is called once, on the first request that is not a GET, since only
- * such a request plays a scene, and every request that is not a GET waits for it.
+ * Plus's out of its entry. It is called on the first request that is not a GET, since only such a
+ * request plays a scene, and every request that is not a GET waits for it. A load that fails is
+ * called again by the next such request.
  */
 export const createStandIn = (
     profile: Profile,
@@ -253,10 +254,18 @@ export const createStandIn = (
     index();
     let taking: Promise<void> | undefined;
     const take = (load: () => Promise<readonly Scene[]>) =>
-        (taking ??= load().then((loaded) => {
-            scenes = [...scenes, ...loaded];
-            index();
-        }));
+        (taking ??= load().then(
+            (loaded) => {
+                scenes = [...scenes, ...loaded];
+                index();
+            },
+            (error: unknown) => {
+                // A load that failed is tried again by the next request, so one lost fetch does
+                // not refuse every later switch.
+                taking = undefined;
+                throw error;
+            }
+        ));
     // The answers and the opening events as the scenes played so far have left them, so a read or
     // a socket opened after a scene sees the state the device reported after it.
     const answers = new Map(Object.entries(profile.http));
