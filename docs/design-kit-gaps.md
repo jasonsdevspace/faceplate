@@ -137,7 +137,7 @@ to design-kit's conventions.
 - **design-kit issue.**
   [jasonsdevspace/design-kit#1724](https://github.com/jasonsdevspace/design-kit/issues/1724).
 - **Bytes.** None of Faceplate's own style, since the copy stays in design-kit's markup. Each room's
-  copy is in the first HTML, part of the overview's 2,833 bytes there.
+  copy is in the first HTML, part of the overview's 3,048 bytes there.
 - **Tests.** `e2e/layout.spec.ts`, on both Playwright profiles: no heading and not the theme switch
   moves as `/api/info` and then the socket's whole states come, for the V4 Plus, the V2 and a V2
   with its drive turned off, at 320 and 1280 pixels and one and two times the text size.

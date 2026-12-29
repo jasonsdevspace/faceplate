@@ -43,7 +43,7 @@ since both renders run the same tree.
 - The overview's loading and loaded states are drawn by one component, so hydration and every
   later render keep each section, list, heading and term and change only what is inside each
   value. Its four sections, with every term and each value's room copy, grew the extra's first HTML
-  from 5,302 to 8,135 bytes, 1,845 to 2,214 gzipped, and put a term the first HTML draws as the
+  from 5,302 to 8,350 bytes, 1,845 to 2,251 gzipped, and put a term the first HTML draws as the
   largest paint, in the first frame. Drawn by React after the script, a term was the largest paint
   at 3,452 milliseconds against the 2,500 gate.
 - A mismatch between the two renders shows as React's hydration error, which fails every browser
