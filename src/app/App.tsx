@@ -108,10 +108,11 @@ const OutOfDate = ({ link }: { readonly link: LinkState }) => {
 };
 
 /**
- * The warning shown while the device's kvmd is below the lowest supported, read from the store, so
- * it follows the version the Device section shows. It is drawn last in the body, below everything
- * already on screen, so it moves nothing as it comes or goes. It is no live region, since it comes
- * with the device's values as the page draws them, and its heading is how a visitor finds it.
+ * The warning shown while the device's kvmd is below the lowest supported kvmd, read from the
+ * store, so it follows the version the Device section shows. It is drawn last in the body, below
+ * everything already on screen, so it moves nothing as it comes or goes. It is no live region,
+ * since it comes with the device's values as the page draws them, and its heading is how a visitor
+ * finds it.
  */
 const OldKvmd = ({ store }: { readonly store: DeviceStore }) => {
     const { info } = useSyncExternalStore(store.subscribe, store.get, store.get);

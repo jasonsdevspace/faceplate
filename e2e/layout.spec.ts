@@ -54,7 +54,10 @@ const overflow = (page: Page) =>
 const OLD_KVMD = '4.99';
 const OLD_TITLE = "This PiKVM's kvmd is older than Faceplate supports";
 
-/** Answers `/api/info` with the body given, leaving the event socket to whatever else holds it. */
+/**
+ * Answers `/api/info` with the body given and, unlike `answerInfo`, routes no socket, so
+ * `relaySocket` keeps it.
+ */
 const answerInfoOnly = (page: Page, body: string) =>
     page.route('**/api/info', (route) => route.fulfill({ contentType: 'application/json', body }));
 

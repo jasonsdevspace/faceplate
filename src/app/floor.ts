@@ -2,8 +2,8 @@
  * The lowest kvmd Faceplate supports, and how a device's version is held to it.
  *
  * The floor is written once, in `kvmd-floor.txt` at the repository's root, as record 5 sets out, so
- * the page, the install script and the test that holds the README and the security policy to it
- * all read the same value. Vite puts the file's text in the script at build time.
+ * the page and the test that holds the README and the security policy to it read the same value.
+ * Vite puts the file's text in the script at build time.
  */
 import written from '../../kvmd-floor.txt?raw';
 
@@ -15,21 +15,24 @@ const NUMBERS = /^\d+(?:\.\d+)*$/;
 
 /**
  * The parts of a version, each as its digits without leading zeros, or undefined for a version that
- * does not read as numbers. Digits compare by length and then in order, so a part of any length
- * compares as the number it is.
+ * does not read as numbers.
  */
 const partsOf = (version: string | undefined): string[] | undefined =>
     version !== undefined && NUMBERS.test(version)
         ? version.split('.').map((part) => part.replace(/^0+(?=.)/, ''))
         : undefined;
 
+/**
+ * Orders two parts by length and then digit by digit, so a part of any length compares as the
+ * number it is.
+ */
 const compareParts = (a: string, b: string) =>
     a.length === b.length ? (a < b ? -1 : a > b ? 1 : 0) : a.length - b.length;
 
 /**
  * Whether `version` is below `floor`, part by part as numbers, with a missing part read as zero, so
- * 4.99 is below 4.248 and 4.248.1 is not. A version that does not read as numbers, or none, is never
- * below, so it shows nothing.
+ * 4.99 is below 4.248 and 4.248.1 is not. A version that does not read as numbers, or none, is
+ * never below, so the page shows no notice for it.
  */
 export const isBelow = (version: string | undefined, floor: string = FLOOR): boolean => {
     const have = partsOf(version);

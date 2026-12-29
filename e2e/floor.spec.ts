@@ -23,7 +23,7 @@ import {
 /** The floor, read from its file as the build reads it. */
 const FLOOR = readFileSync(new URL('../kvmd-floor.txt', import.meta.url), 'utf8').trim();
 
-/** A version below the floor, whose last part is longer than the floor's. */
+/** Below the floor part by part, though above it compared as text or as a decimal. */
 const OLD = '4.99';
 
 /** The notice's words, word for word. */

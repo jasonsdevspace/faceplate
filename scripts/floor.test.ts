@@ -7,8 +7,8 @@ const ROOT = new URL('../', import.meta.url);
 const read = (path: string) => readFile(new URL(path, ROOT), 'utf8');
 
 /**
- * Every dotted number in a paragraph that names kvmd, in any case and with or without a leading
- * `v`, so a floor written anywhere in the README or the security policy is held to the file's.
+ * Every dotted number in each paragraph that names kvmd, in any case and with or without a leading
+ * `v`, so a floor the README or the security policy writes beside kvmd is held to the file's.
  */
 const versionsIn = (text: string) =>
     text
