@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+
 import {
     alertOf,
     answerInfo,
@@ -8,6 +10,8 @@ import {
     infoBodyOf,
     infoWithHost,
     NOTICE,
+    recordSaid,
+    saidOf,
     SHOWN,
     statusLineOf,
     switchReady,
@@ -301,12 +305,13 @@ test.describe('the demo, once its script takes over', () => {
 });
 
 test.describe('the demo, switching devices', () => {
-    test('loads the other device as Try again does, in the kept room, and says nothing on the status line', async ({
-        page,
-    }) => {
-        // The demo answers from inside the page, so the answer is held where the page reads it,
-        // at its body, from when the test holds it until the test lets it go.
-        await page.addInitScript(() => {
+    /**
+     * Holds the demo's answers from when the test sends `hold-answers` until it sends
+     * `release-answers`. The demo answers from inside the page, so the answer is held where the
+     * page reads it, at its body.
+     */
+    const holdable = (page: Page) =>
+        page.addInitScript(() => {
             let held: Promise<void> | null = null;
             let release = () => {};
             document.addEventListener('hold-answers', () => {
@@ -328,10 +333,18 @@ test.describe('the demo, switching devices', () => {
                 },
             });
         });
+    const send = (page: Page, name: 'hold-answers' | 'release-answers') =>
+        page.evaluate((event) => document.dispatchEvent(new Event(event)), name);
+
+    test('loads the other device as Try again does, in the kept room, saying it is loading and then that it loaded', async ({
+        page,
+    }) => {
+        await holdable(page);
+        await recordSaid(page);
         await page.goto(DEMO);
         await expectShown(page, SHOWN.v4plus);
         await switchReady(page);
-        await page.evaluate(() => document.dispatchEvent(new Event('hold-answers')));
+        await send(page, 'hold-answers');
         await page.getByRole('radio', { name: NOTICE.v2 }).check();
         const room = page.locator('.dk-room');
         // The loading line shows once the wait outlasts `--dk-wait`.
@@ -339,10 +352,56 @@ test.describe('the demo, switching devices', () => {
         await expect(room).toHaveAttribute('aria-busy', 'true');
         await expect(page.locator('.dk-waiting')).toHaveCount(0);
         await expect(page.getByText('Loading Faceplate.')).toHaveCount(0);
-        await expect(statusLineOf(page)).toBeEmpty();
-        await page.evaluate(() => document.dispatchEvent(new Event('release-answers')));
+        // The first load said nothing, so the switch's words are the only ones.
+        await expect.poll(() => saidOf(page)).toEqual(['Loading the device.']);
+        await send(page, 'release-answers');
         await expectShown(page, SHOWN.v2);
         expect(await room.getAttribute('aria-busy')).toBeNull();
-        await expect(statusLineOf(page)).toBeEmpty();
+        await expect.poll(() => saidOf(page)).toEqual(['Loading the device.', 'Device loaded.']);
+    });
+
+    test('says only that the device loaded, once, where the load ends before the wait', async ({
+        page,
+    }) => {
+        await recordSaid(page);
+        await page.goto(DEMO);
+        await expectShown(page, SHOWN.v4plus);
+        await switchReady(page);
+        await page.getByRole('radio', { name: NOTICE.v2 }).check();
+        await expectShown(page, SHOWN.v2);
+        await expect.poll(() => saidOf(page)).toEqual(['Device loaded.']);
+        // Past the wait, so loading words left settling would have been said by now.
+        await page.waitForTimeout(500);
+        expect(await saidOf(page)).toEqual(['Device loaded.']);
+    });
+
+    test('says only the result of the last switch, once, where a switch comes while a load is under way', async ({
+        page,
+    }) => {
+        await holdable(page);
+        await recordSaid(page);
+        await page.goto(DEMO);
+        await expectShown(page, SHOWN.v4plus);
+        await switchReady(page);
+        await send(page, 'hold-answers');
+        await page.getByRole('radio', { name: NOTICE.v2 }).check();
+        await expect.poll(() => saidOf(page)).toEqual(['Loading the device.']);
+        // The switch back aborts the load for the V2, whose answer is held with the new one's.
+        await page.getByRole('radio', { name: NOTICE.v4plus }).check();
+        await expect
+            .poll(() => saidOf(page))
+            .toEqual(['Loading the device.', 'Loading the device.']);
+        await send(page, 'release-answers');
+        await expectShown(page, SHOWN.v4plus);
+        await expect
+            .poll(() => saidOf(page))
+            .toEqual(['Loading the device.', 'Loading the device.', 'Device loaded.']);
+        // Past the wait, so a result the aborted load gave would have been said by now.
+        await page.waitForTimeout(500);
+        expect(await saidOf(page)).toEqual([
+            'Loading the device.',
+            'Loading the device.',
+            'Device loaded.',
+        ]);
     });
 });
