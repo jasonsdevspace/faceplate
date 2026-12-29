@@ -36,7 +36,21 @@ Option A.
   `hw`. The client puts them back where the socket sends them, kvmd's `get_state_legacy` read in
   reverse, and keeps no `hw`, so the store fills its `info` from the one answer and the socket's
   `info` events replace it field by field. `/api/info?legacy=0` gives the socket's shape directly,
-  but the stand-in serves by path alone and both profiles recorded the legacy answer.
+  but the stand-in serves by path alone and both profiles recorded the legacy answer, so reading it
+  would take a new recording on both devices for the same fields.
+- The overview says an alert on the status line when the store shows undervoltage or throttling
+  start now, or a monitored fan fail or go unread. A value's first arrival, a whole state that
+  brings the same value again and an end say nothing, since the overview compares the store before
+  and after each change, and a load says nothing of the device's health, after Try again included,
+  since the rows show it. kvmd polls the health and the fan apart, so two alerts can start a few
+  milliseconds apart, and design-kit's `say` lets a part's new words replace its earlier ones, so
+  two lines said in one moment would leave one heard. Starts within half a second of each other are
+  said as one line, cause first, since too little power can cause throttling. The alerts speak
+  through a `useStatus` part of their own, so a line the link says in the same moment, such as that
+  Faceplate reconnected, is heard as well. An alert counts as said only once a line holds it, and
+  is said again only after it has stayed off for 5 minutes from its last end, so a supply that
+  flickers at kvmd's 5-second poll is said once, and a start that ended before its line was said
+  leaves the next start to be said.
 - The store holds only what kvmd sent. A screen reads a field with the client's `field()`, and no
   screen writes into the store.
 - One store and one link for each page load. The overview owns them while it is the only screen
@@ -76,14 +90,16 @@ Option A.
 - A screen reads the device in one place, and a field kvmd adds reaches it with no change here.
 - A field kvmd stops sending in a whole state stays in the store, since nothing in kvmd's events
   says a field was removed.
-- The warning that the values may be out of date sits in the Device section while it is the only
-  screen, and becomes one notice for the whole page once screens below it add controls, so a
-  visitor sees it before acting on a value that may be stale. While it shows, it moves the Device
-  section's values and the theme switch below it down.
-- At one and a half to two times the text size, the notice for a kvmd below the floor starts below
-  the first screen at 320 pixels and at 1280 by 720, and its level 2 heading is how a visitor there
-  finds it. The foot of the body moves down as screens arrive, so a notice drawn there sits further
-  from the top with each one.
+- The warning that the values may be out of date sits in the Device section while the overview is
+  the only screen, and becomes one notice for the whole page once screens below it add controls, so
+  a visitor sees it before acting on a value that may be stale. While it shows, it moves the Device
+  section's values, the sections below them and the theme switch down.
+- The notice for a kvmd below the floor sits below the theme switch, which the overview puts at
+  1,613 pixels from the top at 320 pixels and one times the text, so on a phone it starts below the
+  first screen at every text size. The badge after the kvmd version is what shows the warning in
+  the first screen there, and the notice's level 2 heading is how a visitor finds its full words.
+  The foot of the body moves down as screens arrive, so a notice drawn there sits further from the
+  top with each one.
 - kvmd sends every part's whole state and every `info` field to each new socket, a device with no
   Switch and no fan included, so no part stops coming while kvmd stays the same. A kvmd that
   stopped sending one would leave each later socket short of holding, and the page would say its
@@ -98,8 +114,11 @@ Option A.
   whose whole state never came no longer busy once the link is lost, and the login after a kvmd
   restart.
 - `src/app/tests/overview.test.ts` holds the overview reading a part only once its whole state has
-  come, and `src/app/tests/client.test.ts` holds `/api/info`'s legacy `hw` put back where the
-  socket sends its fields.
+  come and each rule of the alerts on a fake clock, and `src/app/tests/client.test.ts` holds
+  `/api/info`'s legacy `hw` put back where the socket sends its fields.
+- `e2e/overview.spec.ts` holds two alerts that start moments apart said as one line, cause first,
+  beside the line that the link is back, with focus where it was, both when they start after that
+  line and when they come with it.
 - `e2e/floor.spec.ts` holds the notice drawn last, moving nothing as it comes at 320 and 1280
   pixels and one and two times the text size, and following a version the socket brings.
 - `e2e/layout.spec.ts` holds the page inside its column with the warning and the notice for an old

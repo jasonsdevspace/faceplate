@@ -52,11 +52,18 @@ to design-kit's conventions.
 - **Closest design-kit piece.** The badge, whose words say what it means, never its color alone,
   and which forced colors draw as an edge around the words. A page sets its colors for each state
   by a class of its own. A change of state is announced through the status line.
-- **Where it lives.** The dashboard.
+- **Where it lives.** The overview, as design-kit's `dk-badge` with `fp-warning` for a state that
+  needs care and `fp-danger` for a danger now, beside words that say the state.
 - **Another app.** Most dashboards show a state like this.
 - **Ties.** None to React or to kvmd beyond the states it is given.
 - **What a move would take.** Nothing, since the badge and the status line cover it.
-- **Outcome.** Covered by design-kit, as of December 27, 2026.
+- **Bytes.** 170 bytes of the extra's style, 44 gzipped, the two classes in `src/app/faceplate.css`
+  that set the badge's tones.
+- **Tests.** `e2e/overview.spec.ts` holds each badge and its words inside its room, drawn with an
+  edge in forced colors and with no axe findings in light, dark and forced colors, at 320 pixels at
+  one and two times the text size and at 1280. `src/app/tests/overview.test.ts` holds each state's
+  words and badge.
+- **Outcome.** Covered by design-kit, as of December 28, 2026.
 
 ## A grid of screen thumbnails
 
@@ -101,7 +108,13 @@ to design-kit's conventions.
   tracked.
 - **Where it lives.** Each of the overview's value rooms, in design-kit's `dk-room` written as its
   reference writes it, in place of the `fp-kept-room` rules Faceplate carried before. The Model
-  room holds the first HTML's statuses, and each other section's first room its loading line.
+  room holds the first HTML's statuses, and each other section's first room its loading line. The
+  Model room's copy holds the reload line in the status's own markup, a `dk-loading` line in a
+  `dk-waiting`, since held as plain words it was shorter than the line under WCAG text spacing at
+  320 pixels and twice the text, and the theme switch moved 64 pixels when the line came. Each other
+  section's first room draws its copy in the loading line's own markup, a `dk-loading` paragraph,
+  since as plain words it was shorter than the line under WCAG text spacing, and the theme switch
+  moved 64 pixels at 1280 pixels as the values came.
 - **Another app.** Any app that loads data into a part that has to hold its room meanwhile.
 - **Ties.** None to React or to kvmd.
 - **What a move would take.** Nothing, since it shipped in design-kit 0.9.25.
@@ -127,7 +140,8 @@ to design-kit's conventions.
 - **Where it lives.** The overview, where each value's room leaves its `dk-room-copy` beside the
   value, which design-kit's room draws as a grid of the two side by side, clipped to show the last,
   so the room is as tall as the taller of the two. Each value is one child of its room, since the
-  room shows only its last child.
+  room shows only its last child, and a copy that holds a badge is drawn in the badge's own markup,
+  so it is as tall as the value under every font and text setting.
 - **Another app.** Any page whose parts hold data of differing length, such as a dashboard of
   values. design-kit's own site header keeps a copy beside what it sizes, and web.dev's guide to
   layout shift recommends keeping a placeholder's space once content loads.
@@ -137,10 +151,11 @@ to design-kit's conventions.
 - **design-kit issue.**
   [jasonsdevspace/design-kit#1724](https://github.com/jasonsdevspace/design-kit/issues/1724).
 - **Bytes.** None of Faceplate's own style, since the copy stays in design-kit's markup. Each room's
-  copy is in the first HTML, part of the overview's 3,048 bytes there.
+  copy is in the first HTML, part of the overview's 3,100 bytes there.
 - **Tests.** `e2e/layout.spec.ts`, on both Playwright profiles: no heading and not the theme switch
   moves as `/api/info` and then the socket's whole states come, for the V4 Plus, the V2 and a V2
-  with its drive turned off, at 320 and 1280 pixels and one and two times the text size.
-  `e2e/overview.spec.ts` holds every piece of every value inside its room's box and no value taller
-  than its copy, with each badge shown, at 320 pixels at one and two times the text size and at 1280.
+  with its drive turned off, at 320 and 1280 pixels and one and two times the text size, with and
+  without WCAG text spacing. `e2e/overview.spec.ts` holds every piece of every value inside its
+  room's box and no value taller than its copy, with each badge shown, at 320 pixels at one and two
+  times the text size and at 1280.
 - **Outcome.** Moving, as of December 28, 2026.

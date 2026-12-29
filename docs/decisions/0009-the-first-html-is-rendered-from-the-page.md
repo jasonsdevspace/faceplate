@@ -4,15 +4,15 @@
 
 ## Context
 
-A device sends Faceplate's script whole and uncompressed on every visit, about 243 kB, so on a
+A device sends Faceplate's script whole and uncompressed on every visit, about 256 kB, so on a
 phone the script arrives well after the HTML and the style. A first HTML that holds only waiting
 lines leaves the visitor without the page meanwhile, and Lighthouse's simulation leaves a module
 script off the largest paint's path when that paint is text in the first frame, so it reports a
 load time that leaves the script out. The page's frame, its bar, the overview's section headings
 and terms and the room each value takes, has to be in the first HTML, so the visitor sees the page
-before the script and Lighthouse measures what they see. React then has to take that frame over in place, since
-drawing it again with `createRoot` replaces the HTML's nodes and moves the largest paint to React's
-own.
+before the script and Lighthouse measures what they see. React then has to take that frame over in
+place, since drawing it again with `createRoot` replaces the HTML's nodes and moves the largest
+paint to React's own.
 
 ## Options
 
@@ -43,9 +43,10 @@ since both renders run the same tree.
 - The overview's loading and loaded states are drawn by one component, so hydration and every
   later render keep each section, list, heading and term and change only what is inside each
   value. Its four sections, with every term and each value's room copy, grew the extra's first HTML
-  from 5,302 to 8,350 bytes, 1,845 to 2,251 gzipped, and put a term the first HTML draws as the
-  largest paint, in the first frame. Drawn by React after the script, a term was the largest paint
-  at 3,452 milliseconds against the 2,500 gate.
+  to 8,402 bytes, 2,251 gzipped, from 5,302 and 1,845 on the page before them. A term the first
+  HTML draws is the largest paint, in the first frame, at 1,651 milliseconds in Lighthouse's
+  simulation. Drawn by React after the script, a term was the largest paint at 3,452 milliseconds
+  against the 2,500 gate.
 - A mismatch between the two renders shows as React's hydration error, which fails every browser
   test.
 

@@ -27,10 +27,11 @@ entry in [a ledger](docs/design-kit-gaps.md), where it is weighed for a move int
 
 Faceplate supports only the current PiKVM OS. The lowest supported version of kvmd, the service
 behind PiKVM's API, is 4.248, and it rises to the current kvmd with each release. A newer kvmd is
-never refused. On an older kvmd, the dashboard shows a notice that says so. The floor is written
-once, in `kvmd-floor.txt`, and a test holds this README and the security policy to it. Faceplate is
-designed for a DIY PiKVM V2 with an HDMI-to-CSI bridge and a PiKVM V4 Plus with the PiKVM Switch.
-Other models are expected to work, but they are not checked.
+never refused. On an older kvmd, the dashboard marks the version "Older than supported" and shows
+a notice that says why. The floor is written once, in `kvmd-floor.txt`, and a test holds this
+README and the security policy to it. Faceplate is designed for a DIY PiKVM V2 with an HDMI-to-CSI
+bridge and a PiKVM V4 Plus with the PiKVM Switch. Other models are expected to work, but they are
+not checked.
 
 ## Decisions
 
@@ -119,8 +120,9 @@ each pushed commit changes, as that commit holds it.
 
 ## Project layout
 
-- `src/app/` holds the page and its API client, and `src/demo/` the demo's entry and its page,
-  which runs the stand-in inside the page.
+- `src/app/` holds the page, the overview's sections and their words, the device's store and the
+  API client, and `src/demo/` the demo's entry and its page, which runs the stand-in inside the
+  page.
 - `src/stand-in/` holds the stand-in for the kvmd API, its recorded profiles and its tests.
 - `scripts/` holds the stand-in's Node server and its Vite plugin, the servers and the Lighthouse
   audit the checks run, the byte budgets, the real-values check, the build, workflow, floor and lint
