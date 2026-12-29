@@ -11,7 +11,7 @@
  */
 import { PASSWORD, USER } from '../src/stand-in/login.ts';
 import { createStandIn } from '../src/stand-in/stand-in.ts';
-import { profileNamed, standInHandlers } from './stand-in-server.mjs';
+import { profileNamed, standInHandlers, streamNamed } from './stand-in-server.mjs';
 
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 /** @import { Plugin, PreviewServer, ViteDevServer } from 'vite' */
@@ -36,7 +36,12 @@ export const standInPlugin = (profile) => {
     // must never read STAND_IN_PROFILE.
     const serving = () => {
         if (!served) {
-            const chosen = profile ?? profileNamed(process.env['STAND_IN_PROFILE']);
+            const chosen =
+                profile ??
+                streamNamed(
+                    profileNamed(process.env['STAND_IN_PROFILE']),
+                    process.env['STAND_IN_STREAM']
+                );
             served = { core: createStandIn(chosen), handlers: standInHandlers(chosen) };
         }
         return served;
@@ -104,6 +109,8 @@ export const standInPlugin = (profile) => {
         server.httpServer?.on('upgrade', (incoming, socket, head) => {
             serving().handlers.handleUpgrade(incoming, socket, head);
         });
+        // A scene's events still to come stop with the server, as a device that stops sends none.
+        server.httpServer?.on('close', () => served?.handlers.close());
     };
 
     return {

@@ -56,6 +56,8 @@ The decisions that had a real alternative, with the options rejected and what ea
    time](docs/decisions/0009-the-first-html-is-rendered-from-the-page.md)
 10. [The device's state is one store kept by kvmd's event
     socket](docs/decisions/0010-the-devices-state-is-one-store-kept-by-the-event-socket.md)
+11. [The stand-in replays recorded scenes for the dashboard's
+    actions](docs/decisions/0011-the-stand-in-replays-recorded-scenes-for-the-dashboards-actions.md)
 
 Each piece Faceplate builds because design-kit has none that fits has an entry in [the
 ledger](docs/design-kit-gaps.md).
@@ -109,7 +111,10 @@ serves it, over HTTPS, whole and uncached, and the demo compressed.
 The tests run against a stand-in for the kvmd API, which replays answers recorded from two PiKVMs,
 a DIY V2 and a V4 Plus, with every name, serial and address replaced. `npm run stand-in` serves it
 alone on port 8081, or on `STAND_IN_PORT`. `STAND_IN_PROFILE` chooses the device, `v2` or `v4plus`,
-and the V4 Plus when unset. It takes the login `admin` and `admin`.
+and the V4 Plus when unset. `STAND_IN_STREAM` chooses what the device answered, `idle` with every
+computer off, or `online` with its computer on and its stream watched, and idle when unset. A
+request to switch the active port answers as the device did, from the scenes recorded on it, and
+one with no recording answers 501. The stand-in takes the login `admin` and `admin`.
 
 `npm run test:real-values` checks that no recorded answer holds one of the test devices' real
 values. It reads the list from `STAND_IN_REAL_VALUES`, one value a line, or from the file

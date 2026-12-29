@@ -14,6 +14,13 @@ import { describe, expect, it } from 'vitest';
 
 const eslint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) });
 
+/**
+ * The core file no other core file imports. A text linted as a file stands in for that file in
+ * the types every later lint reads, so a probe linted as one the others import would leave them
+ * reading the probe's exports.
+ */
+const PROBE = 'src/stand-in/settings.ts';
+
 const NODE_RULES = new Set([
     'no-restricted-imports',
     'no-restricted-syntax',
@@ -65,7 +72,7 @@ const forms: [string, string][] = [
 // Linting with types starts a TypeScript program, which takes longer than a test's usual limit.
 describe('the lint on the stand-in', { timeout: 30_000 }, () => {
     it.each(forms)('refuses %j in a core file', async (code, rule) => {
-        expect(await nodeRulesBroken(code, 'src/stand-in/stand-in.ts')).toContain(rule);
+        expect(await nodeRulesBroken(code, PROBE)).toContain(rule);
     });
 
     it('allows an import of Node in the adapter and in a test of the core', async () => {
@@ -77,7 +84,7 @@ describe('the lint on the stand-in', { timeout: 30_000 }, () => {
 
     it('allows an import() of a package whose name starts like a Node module', async () => {
         const code = 'export const load = () => import(`pathe`);\n';
-        expect(await nodeRulesBroken(code, 'src/stand-in/stand-in.ts')).toEqual([]);
+        expect(await nodeRulesBroken(code, PROBE)).toEqual([]);
     });
 
     it('allows the core as it is', async () => {

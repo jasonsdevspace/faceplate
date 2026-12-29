@@ -3,9 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { PASSWORD, USER } from '../login.ts';
 import v2 from '../profiles/v2.json' with { type: 'json' };
 import v4plus from '../profiles/v4plus.json' with { type: 'json' };
+import { settingOf, SETTINGS, STREAMS } from '../settings.ts';
 import { createStandIn, type Profile, type Session } from '../stand-in.ts';
-
-const profiles: readonly Profile[] = [v2, v4plus];
 
 const BASE = 'http://pikvm.test';
 const LOGIN = { 'X-KVMD-User': USER, 'X-KVMD-Passwd': PASSWORD };
@@ -54,7 +53,7 @@ const endpoints: Record<string, readonly string[][]> = {
     '/api/switch': [['model', 'ports'], ['summary', 'active_port'], ['edids']],
 };
 
-describe.each(profiles)('the stand-in on the $name profile', (profile) => {
+describe.each(SETTINGS)('the stand-in on the %s profile', (_name, profile) => {
     it.each(Object.entries(endpoints))('answers %s as kvmd does', async (path, fields) => {
         const response = await get(profile, path);
         expect(response.status).toBe(200);
@@ -126,12 +125,18 @@ describe.each(profiles)('the stand-in on the $name profile', (profile) => {
 });
 
 describe('what a device has', () => {
-    it.each([
-        [v2, 'v2', 0, false],
-        [v4plus, 'v4plus', 4, true],
-    ] as const)(
-        'on %#, model %s, %i Switch ports and fan monitored %s',
-        async (profile, model, ports, fan) => {
+    it.each(
+        STREAMS.flatMap((stream) =>
+            (
+                [
+                    [v2, 'v2', 0, false],
+                    [v4plus, 'v4plus', 4, true],
+                ] as const
+            ).map(([profile, ...rest]) => [stream, settingOf(profile, stream), ...rest] as const)
+        )
+    )(
+        '%s, on %#, model %s, %i Switch ports and fan monitored %s',
+        async (_stream, profile: Profile, model, ports, fan) => {
             const info = await resultOf(await get(profile, '/api/info'));
             const atx = await resultOf(await get(profile, '/api/atx'));
             const listed = field(

@@ -5,7 +5,7 @@ import { createStandInServer } from '../../../scripts/stand-in-server.mjs';
 import { InPageSocket, inPageTransport } from '../../demo/in-page.ts';
 import { PASSWORD, USER } from '../../stand-in/login.ts';
 import v2 from '../../stand-in/profiles/v2.json' with { type: 'json' };
-import v4plus from '../../stand-in/profiles/v4plus.json' with { type: 'json' };
+import { SETTINGS } from '../../stand-in/settings.ts';
 import { createStandIn, type Profile } from '../../stand-in/stand-in.ts';
 import {
     createKvmdClient,
@@ -36,10 +36,7 @@ import { BACK, LOST, QUIET, start } from './harness.ts';
  * socket the test drives, on a fake clock.
  */
 
-const PROFILES: [string, Profile][] = [
-    ['v2', v2],
-    ['v4plus', v4plus],
-];
+const PROFILES: (readonly [string, Profile])[] = [...SETTINGS];
 
 const reversed = (profile: Profile): Profile => ({
     ...profile,

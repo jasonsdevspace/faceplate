@@ -187,3 +187,56 @@ describe.each(servers)('the %s server', (_name, start) => {
         await expect(firstInfo(server.origin)).rejects.toThrow('refused with 401');
     });
 });
+
+describe('the plugin with no profile given', () => {
+    /** The dev server with the plugin reading STAND_IN_PROFILE and STAND_IN_STREAM as set. */
+    const answerWith = async (profile: string, stream: string | undefined) => {
+        const before = { ...process.env };
+        process.env['STAND_IN_PROFILE'] = profile;
+        if (stream === undefined) delete process.env['STAND_IN_STREAM'];
+        else process.env['STAND_IN_STREAM'] = stream;
+        const server = await createServer({
+            configFile: false,
+            logLevel: 'silent',
+            root: join(import.meta.dirname, '../src/app'),
+            base: PAGE,
+            plugins: [standInPlugin()],
+            server: { port: 0, host: 'localhost', hmr: false, ws: false },
+        });
+        try {
+            await server.listen();
+            const origin = `http://localhost:${portOf(server.httpServer?.address())}`;
+            const answer = await ask(origin, '/api/streamer', COOKIE);
+            const body: unknown = answer.status === 200 ? await answer.json() : undefined;
+            const online = ['result', 'streamer', 'source', 'online'].reduce<unknown>(
+                (at, key) =>
+                    typeof at === 'object' && at !== null
+                        ? Object.getOwnPropertyDescriptor(at, key)?.value
+                        : undefined,
+                body
+            );
+            return { status: answer.status, online: online ?? false };
+        } finally {
+            await server.close();
+            process.env = before;
+        }
+    };
+
+    it.each([
+        ['v2', undefined, false],
+        ['v2', 'idle', false],
+        ['v2', 'online', true],
+        ['v4plus', undefined, false],
+        ['v4plus', 'idle', false],
+        ['v4plus', 'online', true],
+    ])(
+        'serves %s with STAND_IN_STREAM=%s, its video online %s',
+        async (profile, stream, online) => {
+            expect(await answerWith(profile, stream)).toEqual({ status: 200, online });
+        }
+    );
+
+    it.each(['v2', 'v4plus'])('refuses to answer %s on any other stream', async (profile) => {
+        expect((await answerWith(profile, 'live')).status).toBe(500);
+    });
+});

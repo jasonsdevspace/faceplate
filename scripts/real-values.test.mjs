@@ -10,7 +10,9 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
+import v2Online from '../src/stand-in/profiles/v2-online.json' with { type: 'json' };
 import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
+import v4plusOnline from '../src/stand-in/profiles/v4plus-online.json' with { type: 'json' };
 import {
     describeFinding,
     findingsInFiles,
@@ -49,6 +51,8 @@ describe('the real values', () => {
             [
                 ...findingsInJson(v2, values, 'src/stand-in/profiles/v2.json'),
                 ...findingsInJson(v4plus, values, 'src/stand-in/profiles/v4plus.json'),
+                ...findingsInJson(v4plusOnline, values, 'src/stand-in/profiles/v4plus-online.json'),
+                ...findingsInJson(v2Online, values, 'src/stand-in/profiles/v2-online.json'),
             ].map(describeFinding),
             []
         );

@@ -35,6 +35,7 @@ export class InPageSocket implements KvmdSocket {
     };
     #session: Session | undefined;
     #closed = false;
+    #stop: (() => void) | undefined;
 
     constructor(standIn: ReturnType<typeof createStandIn>, url: URL, login = loggedIn) {
         const http = new URL(url);
@@ -47,6 +48,7 @@ export class InPageSocket implements KvmdSocket {
                 return;
             }
             this.#session = opened;
+            this.#stop = opened.listen((frame) => this.#deliver(frame));
             for (const listener of this.#listeners.open) listener({});
             this.#replay(opened.frames, 0);
         });
@@ -79,6 +81,7 @@ export class InPageSocket implements KvmdSocket {
     close() {
         if (this.#closed) return;
         this.#closed = true;
+        this.#stop?.();
         setTimeout(() => {
             for (const listener of this.#listeners.close) listener({});
         });
