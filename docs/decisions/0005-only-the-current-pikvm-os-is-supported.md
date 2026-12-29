@@ -28,8 +28,9 @@ enforce it:
   is built for.
 - The install script reads the device's kvmd version and platform, and refuses an older kvmd with
   a message that says why, and a flag that installs anyway for an owner who wants to try.
-- The dashboard reads the same values from `/api/info`, and shows a notice on a device below the
-  floor.
+- The dashboard reads the same values from `/api/info`, and on a device below the floor shows a
+  badge after the kvmd version, "Older than supported", and a notice with the full words. Both read
+  one comparison, `isBelow` in `src/app/floor.ts`, so they never disagree.
 
 The script and the dashboard read the floor from one file, `kvmd-floor.txt` at the repository's
 root, and `scripts/floor.test.ts` holds the README and the security policy to it.
@@ -49,6 +50,8 @@ root, and `scripts/floor.test.ts` holds the README and the security policy to it
   security policy to naming its floor and no other kvmd version.
 - `src/app/tests/floor.test.ts` holds the comparison, and `src/app/tests/floor-file.test.ts` holds
   the page to the file's floor.
-- `e2e/floor.spec.ts` holds the notice on a device below the floor, none at or above it or for a
-  version that does not read as numbers, and the status line after Try again.
+- `e2e/floor.spec.ts` holds the notice and the version's badge on a device below the floor, none at
+  or above it or for a version that does not read as numbers, and the status line after Try again.
+  `e2e/overview.spec.ts` holds the badge read as "4.99, Older than supported", inside its room at
+  320 pixels at one and two times the text size and at 1280.
 - Review of each pull request.

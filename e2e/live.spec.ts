@@ -1,3 +1,5 @@
+import type { WebSocketRoute } from '@playwright/test';
+
 import {
     CURRENT,
     FIRST_WAIT,
@@ -16,11 +18,18 @@ import {
     infoBodyOf,
     recordSaid,
     relaySocket,
+    roomsOf,
     saidOf,
+    sectionOf,
     SHOWN,
+    SOCKET,
     test,
+    valuesOf,
     warningOf,
 } from './support.ts';
+
+/** The first value of a part that never came while the link is lost. */
+const RECONNECTING = 'Faceplate is reconnecting';
 
 test.describe('the device kept live', () => {
     test('shows an event kvmd pushes once the page has loaded', async ({ page }) => {
@@ -31,7 +40,7 @@ test.describe('the device kept live', () => {
         sockets[0]?.route.send(
             JSON.stringify({ event_type: 'info', event: { node: { host: 'renamed-pikvm' } } })
         );
-        await expectShown(page, { host: 'renamed-pikvm', kvmd: SHOWN.v4plus.kvmd });
+        await expectShown(page, { ...SHOWN.v4plus, host: 'renamed-pikvm' });
     });
 
     test('says each line once and in order, and shows the warning while the values may be out of date', async ({
@@ -109,6 +118,65 @@ test.describe('the device kept live', () => {
         }
         expect(await saidOf(page)).toEqual([]);
         await expect(warningOf(page)).toBeHidden();
+    });
+
+    test('says each part is loading while its whole state is on its way, and why it is not known once the link is lost', async ({
+        page,
+    }) => {
+        const sockets: WebSocketRoute[] = [];
+        // The first socket answers only its pings, so the page holds it with no whole state, and
+        // every later one is refused.
+        await page.routeWebSocket(SOCKET, (socket) => {
+            sockets.push(socket);
+            if (sockets.length > 1) {
+                void socket.close();
+                return;
+            }
+            socket.onMessage((message) => {
+                if (typeof message === 'string' && message.includes('"ping"'))
+                    socket.send(JSON.stringify({ event_type: 'pong', event: {} }));
+            });
+        });
+        await page.goto('./');
+        await expectShown(page, SHOWN.v4plus);
+        const theme = page.getByRole('radio', { name: 'System' });
+        await expect(theme).toBeVisible();
+        for (const name of ['Services', 'Computer lights'] as const) {
+            await expect(valuesOf(sectionOf(page, name)), name).toHaveText(['Loading.']);
+            for (const room of await roomsOf(sectionOf(page, name)).all())
+                await expect(room, name).toHaveAttribute('aria-busy', 'true');
+        }
+        // The warning that comes with the lost link moves what is below it, as record 10 says, so
+        // what holds still is the distance from the first term, Model, to the theme switch.
+        const model = page.getByRole('term').first();
+        const span = async () =>
+            ((await theme.boundingBox())?.y ?? 0) - ((await model.boundingBox())?.y ?? 0);
+        const before = await span();
+        expect(before).toBeGreaterThan(0);
+
+        await sockets[0]?.close();
+        await expect(warningOf(page)).toBeVisible();
+        await expect(valuesOf(sectionOf(page, 'Services'))).toHaveText([
+            RECONNECTING,
+            'Not known',
+            'Not known',
+            'Not known',
+        ]);
+        await expect(valuesOf(sectionOf(page, 'Computer lights'))).toHaveText([
+            RECONNECTING,
+            'Not known',
+        ]);
+        await expect(page.locator('main [aria-busy]')).toHaveCount(0);
+        // The Health section came with `/api/info`, so it keeps its values.
+        await expect(valuesOf(sectionOf(page, 'Health'))).toHaveText([
+            '38 °C',
+            '20% of 1.8 GB',
+            'None now',
+            'None now',
+            'Working at 1,950 RPM',
+        ]);
+        expect(sockets.length).toBeGreaterThan(1);
+        expect(await span()).toBe(before);
     });
 
     for (const status of [401, 403]) {

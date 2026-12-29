@@ -11,10 +11,11 @@ import {
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { isBelow, LOADED_OLD, OLD_TITLE, oldText } from './floor.ts';
-import { type DeviceInfo, hostOf, type KvmdClient, SessionEnded, versionOf } from './kvmd.ts';
+import { type KvmdClient, SessionEnded, versionOf } from './kvmd.ts';
 import {
     browserPage,
     createLink,
+    type DeviceState,
     type DeviceStore,
     keepLive,
     type LinkState,
@@ -22,6 +23,18 @@ import {
     LOST_TITLE,
     storeFrom,
 } from './live.ts';
+import {
+    DRIVE_LIGHT,
+    RECONNECTING,
+    sayAlerts,
+    type Section,
+    SECTIONS,
+    STALLED,
+    type Term,
+    UNKNOWN,
+    UNREACHED,
+    type Value,
+} from './overview.ts';
 
 /**
  * How long a failure waits after the callout empties, so a failure that comes back at once is
@@ -47,35 +60,18 @@ interface Props {
     readonly openLogin: () => void;
 }
 
-/** The Device section's props: the page's, and where it hands the store each load fills. */
-interface DeviceProps extends Props {
+/** The overview's props: the page's, and where it hands the store each load fills. */
+interface OverviewProps extends Props {
     /** Handed null as each load starts, and the store once a load fills it. */
     readonly onStore: (store: DeviceStore | null) => void;
 }
 
-/** The two facts the Device section shows, as a description list. */
-const Terms = ({ info }: { readonly info: DeviceInfo }) => (
-    <dl className="dk-terms">
-        <div>
-            <dt>Host name</dt>
-            <dd translate="no">{info.host}</dd>
-        </div>
-        <div>
-            <dt>kvmd version</dt>
-            <dd translate="no">{info.kvmd}</dd>
-        </div>
-    </dl>
-);
-
-/** A value one line tall, so the copy of the list keeps the room the list takes. */
-const ROOM: DeviceInfo = { host: '\u00a0', kvmd: '\u00a0' };
-
 /**
  * The page's own waiting line, and its reload line once the script is plainly slow or blocked. The
- * first HTML draws them before the script arrives, and the first load keeps them, the same nodes,
- * until the list or the failure draws, so hydration never swaps them for a line that waits again.
- * They have no box around them, since design-kit's room places only the statuses that are its own
- * children, and in a wrapper the later one would hold its room while it waits.
+ * first HTML draws them in the Model room before the script arrives, and the first load keeps them,
+ * the same nodes, until the values or the failure draw, so hydration never swaps them for a line
+ * that waits again. They have no box around them, since design-kit's room places only the statuses
+ * that are its own children, and in a wrapper the later one would hold its room while it waits.
  */
 const PageWaiting = () => (
     <>
@@ -83,15 +79,232 @@ const PageWaiting = () => (
             <p className="dk-loading">Loading Faceplate.</p>
         </div>
         <div className="dk-waiting stalled" role="status">
-            <p className="dk-loading">Faceplate is slow to load. Reload the page.</p>
+            <p className="dk-loading">{STALLED}</p>
         </div>
     </>
 );
 
-/** The two facts the Device section shows, read from the store. */
-const Shown = ({ store }: { readonly store: DeviceStore }) => {
-    const { info } = useSyncExternalStore(store.subscribe, store.get, store.get);
-    return <Terms info={{ host: hostOf(info) ?? '', kvmd: versionOf(info) ?? '' }} />;
+/**
+ * A value in its room: the badge, a pause for a screen reader, and the words. It is one span,
+ * since the room lays its children side by side and shows only the last, and a badge and its words
+ * are one value.
+ */
+const Shown = ({ value }: { readonly value: Value }) => {
+    const badge =
+        value.badge === undefined ? null : (
+            <span className={`dk-badge fp-${value.tone ?? 'warning'}`}>{value.badge}</span>
+        );
+    const words =
+        value.text === undefined ? null : (
+            <span translate={value.own ? 'no' : undefined}>{value.text}</span>
+        );
+    const pause = badge && words ? <span className="dk-visually-hidden">,</span> : null;
+    return value.badgeAfter ? (
+        <span>
+            {words}
+            {pause} {badge}
+        </span>
+    ) : (
+        <span>
+            {badge}
+            {pause} {words}
+        </span>
+    );
+};
+
+/**
+ * A room's copy. Where it holds the reload line it is drawn in the status's own markup, where it
+ * holds a badge in the badge's, and in a room that also holds a loading line in that line's own
+ * paragraph, so the room is as tall as what it sizes under every font and text setting, WCAG's
+ * text spacing included.
+ */
+const Copy = ({
+    words,
+    line,
+}: {
+    readonly words: string | Value;
+    /** Whether the room also holds a loading line. */
+    readonly line: boolean;
+}) => {
+    if (typeof words !== 'string') return <Shown value={words} />;
+    if (words === STALLED)
+        return (
+            <div className="dk-waiting">
+                <p className="dk-loading">{STALLED}</p>
+            </div>
+        );
+    return line ? <p className="dk-loading">{words}</p> : words;
+};
+
+/** Where the load stands, for every section's values. */
+type Stage =
+    | { readonly kind: 'first' }
+    | { readonly kind: 'again' }
+    | { readonly kind: 'failed' }
+    | { readonly kind: 'shown'; readonly state: DeviceState; readonly stale: boolean };
+
+/** How long the drive light's On stays after the light goes out, in milliseconds. */
+const HOLD = 1000;
+
+/** Whether a light has been on within the last `HOLD`. */
+const useHeld = (on: boolean) => {
+    const [held, setHeld] = useState(false);
+    useEffect(() => {
+        if (on) {
+            setHeld(true);
+            return undefined;
+        }
+        const timer = window.setTimeout(() => setHeld(false), HOLD);
+        return () => window.clearTimeout(timer);
+    }, [on]);
+    return held;
+};
+
+/**
+ * A term's value in this stage. kvmd may send the drive light ten times a second, so its On is held
+ * for `HOLD` after the light goes out, and its word changes at most about once a second.
+ */
+const useValue = (term: Term, stage: Stage): Value | undefined => {
+    const value = stage.kind === 'shown' ? term.read(stage.state) : undefined;
+    const held = useHeld(term.term === DRIVE_LIGHT && value?.text === 'On');
+    return held && value?.text === 'Off' ? { text: 'On' } : value;
+};
+
+/** What a section's rooms show while their values are not there. */
+interface Missing {
+    /** The first HTML's statuses, in the section's first room on the first load. */
+    readonly lead?: ReactNode;
+    /** The loading line, in the section's first room while its values are on their way. */
+    readonly line?: string | undefined;
+    /**
+     * Whether a failed load leaves the section's values saying why, as it does below the Device
+     * section.
+     */
+    readonly unread?: boolean;
+    /**
+     * Whether the section's first room holds a loading line at any stage, so its copy is drawn in
+     * the line's markup from the first HTML on.
+     */
+    readonly lined?: boolean;
+}
+
+/**
+ * One term and its value. The `dd` holds a room with the copy of the longest words the value can
+ * take, and the copy stays once the value comes, where design-kit's reference takes it out, since a
+ * value shorter than its copy would pull everything below it up. While the value is on its way the
+ * room is busy, unless it holds the first HTML's statuses, since design-kit keeps a status out of a
+ * busy part.
+ */
+const Row = ({
+    term,
+    stage,
+    first,
+    missing,
+}: {
+    readonly term: Term;
+    readonly stage: Stage;
+    /** Whether this is the section's first term, which says why the section has no values. */
+    readonly first: boolean;
+    readonly missing: Missing;
+}) => {
+    const value = useValue(term, stage);
+    // A part that never came while the link is stale will not draw, so its rooms stop waiting.
+    const lost = stage.kind === 'shown' && stage.stale;
+    const failed = stage.kind === 'failed';
+    const lead = first ? missing.lead : undefined;
+    const busy = value === undefined && !lost && !failed && lead === undefined;
+    const instead = (): ReactNode => {
+        if (lost) return <span>{first ? RECONNECTING : UNKNOWN.text}</span>;
+        // A reader who moves straight to a section never hears the Device section's callout, so the
+        // section's first value says what happened.
+        if (failed) return missing.unread ? <span>{first ? UNREACHED : UNKNOWN.text}</span> : null;
+        if (lead !== undefined) return lead;
+        return first && missing.line !== undefined ? (
+            <p className="dk-loading">{missing.line}</p>
+        ) : null;
+    };
+    return (
+        <div>
+            <dt>{term.term}</dt>
+            <dd>
+                <div className="dk-room" aria-busy={busy ? true : undefined}>
+                    <div className="dk-room-copy" aria-hidden="true" inert>
+                        <Copy words={term.longest} line={first && missing.lined === true} />
+                    </div>
+                    {value === undefined ? instead() : <Shown value={value} />}
+                </div>
+            </dd>
+        </div>
+    );
+};
+
+/**
+ * A section's terms, drawn by the one component from the first HTML to the values, so hydration
+ * and every later render keep the `dl` and `dt` nodes and change only what is inside each `dd`.
+ */
+const Facts = ({
+    section,
+    stage,
+    missing,
+}: {
+    readonly section: Section;
+    readonly stage: Stage;
+    readonly missing: Missing;
+}) => (
+    <dl className="dk-terms">
+        {section.terms.map((term, at) => (
+            <Row key={term.term} term={term} stage={stage} first={at === 0} missing={missing} />
+        ))}
+    </dl>
+);
+
+/** A section below the Device section, named by its heading. */
+const Part = ({
+    section,
+    stage,
+    line,
+}: {
+    readonly section: Section;
+    readonly stage: Stage;
+    readonly line: string | undefined;
+}) => {
+    const heading = useId();
+    return (
+        <section aria-labelledby={heading}>
+            <h2 id={heading}>{section.title}</h2>
+            <Facts section={section} stage={stage} missing={{ line, unread: true, lined: true }} />
+        </section>
+    );
+};
+
+/** What the sections read before a load has filled a store and a link. */
+const IDLE = {
+    subscribe: () => () => undefined,
+    get: () => undefined,
+};
+
+/**
+ * Where the load stands for every section, read from the store and the link once a load fills
+ * them, so the sections are the same components from the first HTML to the values.
+ */
+const useStage = (loaded: Loaded): Stage => {
+    const store = loaded.state === 'loaded' ? loaded.store : IDLE;
+    const link = loaded.state === 'loaded' ? loaded.link : IDLE;
+    const state = useSyncExternalStore(store.subscribe, store.get, store.get);
+    const now = useSyncExternalStore(link.subscribe, link.get, link.get);
+    if (loaded.state === 'failed') return { kind: 'failed' };
+    if (loaded.state === 'loading') return { kind: loaded.again ? 'again' : 'first' };
+    return { kind: 'shown', state: state ?? {}, stale: now === 'stale' };
+};
+
+/**
+ * Says the alerts as a part of the status line of their own, so a line the link says in the same
+ * moment, such as that Faceplate reconnected, is heard as well.
+ */
+const Alerts = ({ store }: { readonly store: DeviceStore }) => {
+    const say = useStatus();
+    useEffect(() => sayAlerts(store, say), [store, say]);
+    return null;
 };
 
 /**
@@ -124,7 +337,11 @@ const OldKvmd = ({ store }: { readonly store: DeviceStore }) => {
     ) : null;
 };
 
-const Device = ({ client, openLogin, onStore }: DeviceProps) => {
+/**
+ * The overview: the device's four sections, which it loads, keeps live and draws. It owns the
+ * store and the link while it is the only screen that reads them.
+ */
+const Overview = ({ client, openLogin, onStore }: OverviewProps) => {
     const [loaded, setLoaded] = useState<Loaded>({ state: 'loading', again: false });
     // Each press of Try again counts, and starts the load again.
     const [attempt, setAttempt] = useState(0);
@@ -139,9 +356,9 @@ const Device = ({ client, openLogin, onStore }: DeviceProps) => {
     // result. StrictMode runs the first load twice, and both runs read this client, so neither
     // speaks.
     const opened = useRef(client);
-    // Whether a load has drawn the list or the failure. Until one has, the first HTML's waiting
-    // statuses are still in the room and say the load is on its way, so the status line leaves the
-    // loading words to them, a switch made before the first load ends included.
+    // Whether a load has drawn the values or the failure. Until one has, the first HTML's waiting
+    // statuses are still in the Model room and say the load is on its way, so the status line
+    // leaves the loading words to them, a switch made before the first load ends included.
     const ended = useRef(false);
 
     useEffect(() => {
@@ -205,48 +422,63 @@ const Device = ({ client, openLogin, onStore }: DeviceProps) => {
     const failed = loaded.state === 'failed';
     const waiting = loaded.state === 'loading';
     const first = waiting && !loaded.again;
+    const stage = useStage(loaded);
+    const [device, ...parts] = SECTIONS;
     return (
-        <section aria-labelledby={heading}>
-            <h2 id={heading} tabIndex={-1}>
-                Device
-            </h2>
-            <Callout
-                tone="danger"
-                live="alert"
-                title={failed ? 'The PiKVM could not be reached' : undefined}
-                actions={failed ? <Button onClick={tryAgain}>Try again</Button> : undefined}
-            >
-                {failed ? <p>Check that the PiKVM is on and connected to your network.</p> : null}
-            </Callout>
-            {loaded.state === 'loaded' ? <OutOfDate link={loaded.link} /> : null}
-            {/*
-             * On the first load the waiting statuses are the busy signal, and design-kit keeps a
-             * status out of a busy part, so the room is busy only while a later load runs.
-             */}
-            <div className="dk-room" aria-busy={waiting && !first ? true : undefined}>
-                {waiting ? (
-                    <div className="dk-room-copy" aria-hidden="true" inert>
-                        <Terms info={ROOM} />
-                    </div>
-                ) : null}
-                {first ? <PageWaiting /> : null}
-                {waiting && !first ? <p className="dk-loading">Loading the device.</p> : null}
-                {loaded.state === 'loaded' ? <Shown store={loaded.store} /> : null}
-            </div>
-            <noscript>
-                <p className="dk-muted">
-                    Faceplate needs JavaScript. Turn it on in this browser and reload the page.
-                </p>
-            </noscript>
-        </section>
+        <div className="dk-sections">
+            <section aria-labelledby={heading}>
+                <h2 id={heading} tabIndex={-1}>
+                    {device.title}
+                </h2>
+                <Callout
+                    tone="danger"
+                    live="alert"
+                    title={failed ? UNREACHED : undefined}
+                    actions={failed ? <Button onClick={tryAgain}>Try again</Button> : undefined}
+                >
+                    {failed ? (
+                        <p>Check that the PiKVM is on and connected to your network.</p>
+                    ) : null}
+                </Callout>
+                {loaded.state === 'loaded' ? <OutOfDate link={loaded.link} /> : null}
+                {/*
+                 * The Device section's values stay empty after a failure, since its callout sits
+                 * above them and says why.
+                 */}
+                <Facts
+                    section={device}
+                    stage={stage}
+                    missing={{
+                        lead: first ? <PageWaiting /> : undefined,
+                        line: waiting && !first ? 'Loading the device.' : undefined,
+                    }}
+                />
+                {loaded.state === 'loaded' ? <Alerts store={loaded.store} /> : null}
+                <noscript>
+                    <p className="dk-muted">
+                        Faceplate needs JavaScript. Turn it on in this browser and reload the page.
+                    </p>
+                </noscript>
+            </section>
+            {parts.map((section) => (
+                <Part
+                    key={section.title}
+                    section={section}
+                    stage={stage}
+                    // The first load's statuses are in the Device section, and with scripts off a
+                    // loading line here would stay up, so the other sections show none then.
+                    line={first ? undefined : 'Loading.'}
+                />
+            ))}
+        </div>
     );
 };
 
 /**
- * The page: design-kit's app frame, with the device's section and the theme switch in its body. A
- * `notice` is drawn first in the body, as the demo draws its own, since it is known when the first
- * HTML is drawn. The notice for a kvmd below the floor is known only once the device answers, so it
- * is drawn last, from the store the Device section hands up, and moves nothing as it comes.
+ * The page: design-kit's app frame, with the overview and the theme switch in its body. A `notice`
+ * is drawn first in the body, as the demo draws its own, since it is known when the first HTML is
+ * drawn. The notice for a kvmd below the floor is known only once the device answers, so it is
+ * drawn last, from the store the overview hands up, and moves nothing as it comes.
  */
 export const App = ({ notice, ...props }: Props & { readonly notice?: ReactNode }) => {
     const theme = useRef<HTMLDivElement>(null);
@@ -261,7 +493,7 @@ export const App = ({ notice, ...props }: Props & { readonly notice?: ReactNode 
                 </header>
                 <main id="main-content" tabIndex={0} className="dk-app-body">
                     {notice}
-                    <Device {...props} onStore={setStore} />
+                    <Overview {...props} onStore={setStore} />
                     <div ref={theme}>
                         <ThemeSwitch
                             waits

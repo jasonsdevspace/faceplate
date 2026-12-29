@@ -1,19 +1,33 @@
 import type { Page } from '@playwright/test';
 
+import v2 from '../src/stand-in/profiles/v2.json' with { type: 'json' };
+import v4plus from '../src/stand-in/profiles/v4plus.json' with { type: 'json' };
 import {
     alertOf,
     answerInfo,
     axeFindings,
     DEMO,
+    DEVICE_TERMS,
     expect,
+    expectOverview,
     expectShown,
+    infoBodyOf,
     infoWithHost,
     infoWithVersion,
+    isObject,
     NOTICE,
+    OVERVIEW,
+    type OverviewShown,
     relaySocket,
+    SECTION_NAMES,
+    sectionOf,
     SHOWN,
+    SOCKET,
     switchReady,
+    TERMS,
     test,
+    textSize,
+    valuesOf,
     warningOf,
 } from './support.ts';
 
@@ -29,12 +43,6 @@ const holdInfo = async (page: Page) => {
     });
     return () => release();
 };
-
-/** Sets the page's text size as a browser's setting does, by the root's font size. */
-const textSize = (page: Page, times: number) =>
-    page.evaluate((size) => {
-        document.documentElement.style.fontSize = `${size * 100}%`;
-    }, times);
 
 /** Whatever scrolls sideways or clips a description, by its name. */
 const overflow = (page: Page) =>
@@ -83,7 +91,7 @@ test.describe('the fit', () => {
                         await page.evaluate(() => matchMedia('(forced-colors: active)').matches)
                     ).toBe(look === 'forced');
                     await textSize(page, times);
-                    await expectShown(page, { host: LONG_HOST, kvmd: SHOWN.v4plus.kvmd });
+                    await expectShown(page, { ...SHOWN.v4plus, host: LONG_HOST });
                     expect(await overflow(page)).toEqual([]);
                     await page.unroute('**/api/info');
                     await page.route('**/api/info', (route) => route.abort());
@@ -105,7 +113,10 @@ test.describe('the fit with the warning shown', () => {
                 await answerInfoOnly(page, infoWithVersion(OLD_KVMD));
                 await page.goto('./');
                 await textSize(page, times);
-                await expectShown(page, { host: SHOWN.v4plus.host, kvmd: OLD_KVMD });
+                await expectShown(page, {
+                    ...SHOWN.v4plus,
+                    kvmd: `${OLD_KVMD}, Older than supported`,
+                });
                 down = true;
                 await expect.poll(() => sockets.length).toBe(1);
                 await sockets[0]?.route.close();
@@ -125,7 +136,7 @@ test.describe('a host name with no break in it', () => {
             await answerInfo(page, infoWithHost(UNBROKEN_HOST));
             await page.goto('./');
             await textSize(page, times);
-            await expectShown(page, { host: UNBROKEN_HOST, kvmd: SHOWN.v4plus.kvmd });
+            await expectShown(page, { ...SHOWN.v4plus, host: UNBROKEN_HOST });
             expect(await overflow(page)).toEqual([]);
         });
 });
@@ -150,6 +161,78 @@ for (const times of [1, 2])
         expect(after).toBe(before);
     });
 
+/**
+ * Holds the event socket until released, then sends the events given, as kvmd sends a new socket
+ * each part's whole state, and a pong for each ping, the one sent while it was held included.
+ */
+const holdSocket = async (page: Page, events: readonly unknown[]) => {
+    let released = false;
+    const held: (() => void)[] = [];
+    const pong = JSON.stringify({ event_type: 'pong', event: {} });
+    await page.routeWebSocket(SOCKET, (socket) => {
+        let pinged = false;
+        socket.onMessage((message) => {
+            if (typeof message !== 'string' || !message.includes('"ping"')) return;
+            if (released) socket.send(pong);
+            else pinged = true;
+        });
+        const answer = () => {
+            for (const event of events) socket.send(JSON.stringify(event));
+            if (pinged) socket.send(pong);
+        };
+        if (released) answer();
+        else held.push(answer);
+    });
+    return () => {
+        released = true;
+        for (const answer of held.splice(0)) answer();
+    };
+};
+
+/** A V2 whose virtual drive is turned off in kvmd's settings, the event as its socket sends it. */
+const driveOff = (events: readonly { event_type: string; event: unknown }[]) =>
+    events.map((event) =>
+        event.event_type === 'msd'
+            ? {
+                  event_type: 'msd',
+                  event: { ...(isObject(event.event) ? event.event : {}), enabled: false },
+              }
+            : event
+    );
+
+const PROFILES = {
+    'the V4 Plus': {
+        info: infoBodyOf('v4plus'),
+        events: v4plus.events,
+        device: SHOWN.v4plus,
+        overview: OVERVIEW.v4plus,
+    },
+    'the V2': {
+        info: infoBodyOf('v2'),
+        events: v2.events,
+        device: SHOWN.v2,
+        overview: OVERVIEW.v2,
+    },
+    'a V2 with its drive off': {
+        info: infoBodyOf('v2'),
+        events: driveOff(v2.events),
+        device: SHOWN.v2,
+        overview: {
+            ...OVERVIEW.v2,
+            Services: ['Stopped, no one is watching', 'Online', 'Online', "Off in kvmd's settings"],
+        },
+    },
+} as const;
+
+/** Where every heading and the theme switch sit, by their boxes. */
+const places = async (page: Page) => {
+    const boxes = [];
+    for (const heading of await page.getByRole('heading').all())
+        boxes.push(await heading.boundingBox());
+    boxes.push(await page.getByRole('radio', { name: 'System' }).boundingBox());
+    return boxes;
+};
+
 /** WCAG's text spacing, on every element, by a sheet the page adopts, which its policy allows. */
 const textSpacing = (page: Page) =>
     page.evaluate(() => {
@@ -159,6 +242,50 @@ const textSpacing = (page: Page) =>
         );
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     });
+
+test.describe('nothing moves as the values come', () => {
+    for (const [name, profile] of Object.entries(PROFILES))
+        for (const width of [320, 1280])
+            for (const times of [1, 2])
+                for (const spaced of [false, true])
+                    test(`${name}, at ${width} pixels and ${times}x text${spaced ? ', under WCAG text spacing' : ''}`, async ({
+                        page,
+                    }) => {
+                        await page.setViewportSize({ width, height: 800 });
+                        const releaseSocket = await holdSocket(page, profile.events);
+                        let releaseInfo = () => {};
+                        const info = new Promise<void>((resolve) => {
+                            releaseInfo = resolve;
+                        });
+                        await page.route('**/api/info', async (route) => {
+                            await info;
+                            await route.fulfill({
+                                contentType: 'application/json',
+                                body: profile.info,
+                            });
+                        });
+                        await page.goto('./');
+                        await textSize(page, times);
+                        if (spaced) await textSpacing(page);
+                        await expect(page.getByRole('radio', { name: 'System' })).toBeVisible();
+                        await expect(
+                            page.getByText('Loading Faceplate.', { exact: true })
+                        ).toBeVisible();
+                        const before = await places(page);
+                        expect(before).toHaveLength(6);
+
+                        releaseInfo();
+                        await expectShown(page, profile.device);
+                        await expect(valuesOf(sectionOf(page, 'Services'))).toHaveText([
+                            'Loading.',
+                        ]);
+                        expect(await places(page)).toEqual(before);
+
+                        releaseSocket();
+                        await expectOverview(page, profile.overview);
+                        expect(await places(page)).toEqual(before);
+                    });
+});
 
 test('keeps the switch still and fits at 320 pixels and twice the text under WCAG text spacing, on the first load', async ({
     page,
@@ -180,14 +307,21 @@ test('keeps the switch still and fits at 320 pixels and twice the text under WCA
     expect(await overflow(page)).toEqual([]);
 });
 
+/** The first HTML's reload line, and the copy of the Model room it stands in. */
+const STALLED = '.dk-room > .dk-waiting.stalled';
+const MODEL_COPY = '.dk-room:has(> .dk-waiting.stalled) > .dk-room-copy';
+
 /**
- * How tall what a room's child holds is, from the child's top to its last piece's lower margin, so
- * a child the room's grid stretches is measured by its content.
+ * How tall what a room's child holds is, from the child's top to its deepest last piece's lower
+ * margin, so a child the room's grid stretches is measured by its content.
  */
 const contentHeight = (page: Page, selector: string) =>
     page.locator(selector).evaluate((element) => {
-        const last = element.lastElementChild;
+        // The deepest last piece, since the Model room's copy holds the reload line in its status's
+        // markup, whose paragraph's margin passes through the box around it.
+        let last = element.lastElementChild;
         if (!last) return 0;
+        while (last.lastElementChild) last = last.lastElementChild;
         const margin = Number.parseFloat(getComputedStyle(last).marginBlockEnd);
         return last.getBoundingClientRect().bottom + margin - element.getBoundingClientRect().top;
     });
@@ -202,14 +336,14 @@ test('keeps the switch still at 320 pixels and twice the text under WCAG text sp
     await textSpacing(page);
     // With no script the switch is never attached, so it is placed by the room it keeps.
     const theme = page.locator('.dk-theme-switch');
-    const reload = page.locator('.dk-room > .dk-waiting.stalled');
+    const reload = page.locator(STALLED);
     await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
     const before = (await theme.boundingBox())?.y;
     expect(before).toBeGreaterThan(0);
     await expect(reload.locator('.dk-loading')).toBeVisible({ timeout: 20_000 });
     expect((await theme.boundingBox())?.y).toBe(before);
-    expect(await contentHeight(page, '.dk-room > .dk-waiting.stalled')).toBeLessThanOrEqual(
-        await contentHeight(page, '.dk-room > .dk-room-copy')
+    expect(await contentHeight(page, STALLED)).toBeLessThanOrEqual(
+        await contentHeight(page, MODEL_COPY)
     );
     expect(await overflow(page)).toEqual([]);
 });
@@ -289,8 +423,26 @@ const THEME = `
               - radio "Dark"
               - text: Dark Your choice is saved in this browser.`;
 
-/** The page's tree, with the device's section as given, each line at the region's depth. */
-const tree = (device: string) => `
+/** The terms of a section and their values as the tree reads them, each line at a term's depth. */
+const terms = (pairs: readonly (readonly [string, string])[]) =>
+    pairs
+        .map(
+            ([term, value]) =>
+                `              - term: ${term}\n              - definition${value === '' ? '' : `: ${JSON.stringify(value)}`}`
+        )
+        .join('\n');
+
+/** The three sections below the Device section, each with its terms and the values given. */
+const below = (values: OverviewShown) =>
+    SECTION_NAMES.map(
+        (name) => `            - region "${name}":
+              - /children: equal
+              - heading "${name}" [level=2]
+${terms(TERMS[name].map((term, at) => [term, values[name][at] ?? '']))}`
+    ).join('\n');
+
+/** The page's tree, with the Device section's parts and the sections below as given. */
+const tree = (device: string, rest: string) => `
           - log
           - link "Skip to content":
             - /url: "#main-content"
@@ -301,8 +453,19 @@ const tree = (device: string) => `
             - region "Device":
               - /children: equal
               - heading "Device" [level=2]
-${device}${THEME}
+${device}
+${rest}${THEME}
         `;
+
+/** Each section below the Device section with no value in any room. */
+const EMPTY: OverviewShown = { Health: [], Services: [], 'Computer lights': [] };
+
+/** Each section below the Device section after a failed load. */
+const UNREACHED: OverviewShown = {
+    Health: ['The PiKVM could not be reached', 'Not known', 'Not known', 'Not known', 'Not known'],
+    Services: ['The PiKVM could not be reached', 'Not known', 'Not known', 'Not known'],
+    'Computer lights': ['The PiKVM could not be reached', 'Not known'],
+};
 
 test.describe('the tree', () => {
     test('while loading, in both themes', async ({ page }) => {
@@ -312,10 +475,16 @@ test.describe('the tree', () => {
             await page.goto('./');
             await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
             await expect(page.locator('body')).toMatchAriaSnapshot(
-                tree(`              - alert
-              - status:
-                - paragraph: Loading Faceplate.
-              - status`)
+                tree(
+                    `              - alert
+              - term: Model
+              - definition:
+                - status:
+                  - paragraph: Loading Faceplate.
+                - status
+${terms(DEVICE_TERMS.slice(1).map((term) => [term, '']))}`,
+                    below(EMPTY)
+                )
             );
             expect(await axeFindings(page)).toEqual([]);
             release();
@@ -326,12 +495,20 @@ test.describe('the tree', () => {
     test('once loaded', async ({ page }) => {
         await page.goto('./');
         await expectShown(page, SHOWN.v4plus);
+        await expectOverview(page, OVERVIEW.v4plus);
+        const { model, board, host, kvmd, uptime } = SHOWN.v4plus;
         await expect(page.locator('body')).toMatchAriaSnapshot(
-            tree(`              - alert
-              - term: Host name
-              - definition: ${SHOWN.v4plus.host}
-              - term: kvmd version
-              - definition: "${SHOWN.v4plus.kvmd}"`)
+            tree(
+                `              - alert
+${terms([
+    ['Model', model],
+    ['Board', board],
+    ['Host name', host],
+    ['kvmd version', kvmd],
+    ['Uptime', uptime],
+])}`,
+                below(OVERVIEW.v4plus)
+            )
         );
     });
 
@@ -340,10 +517,14 @@ test.describe('the tree', () => {
         await page.goto('./');
         await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
         await expect(page.locator('body')).toMatchAriaSnapshot(
-            tree(`              - alert:
+            tree(
+                `              - alert:
                 - paragraph: "Error: The PiKVM could not be reached"
                 - paragraph: Check that the PiKVM is on and connected to your network.
-              - button "Try again"`)
+              - button "Try again"
+${terms(DEVICE_TERMS.map((term) => [term, '']))}`,
+                below(UNREACHED)
+            )
         );
     });
 });
@@ -364,10 +545,12 @@ test.describe('the demo', () => {
                     await page.goto(DEMO);
                     await textSize(page, times);
                     await expectShown(page, SHOWN.v4plus);
+                    await expectOverview(page, OVERVIEW.v4plus);
                     expect(await overflow(page)).toEqual([]);
                     await switchReady(page);
                     await page.getByRole('radio', { name: NOTICE.v2 }).check();
                     await expectShown(page, SHOWN.v2);
+                    await expectOverview(page, OVERVIEW.v2);
                     expect(await overflow(page)).toEqual([]);
                 });
 
@@ -386,7 +569,14 @@ test.describe('the demo', () => {
         await page.goto(DEMO);
         await expectShown(page, SHOWN.v4plus);
         await switchReady(page);
-        await expect(page.getByRole('heading')).toHaveText(['Faceplate', NOTICE.heading, 'Device']);
+        await expect(page.getByRole('heading')).toHaveText([
+            'Faceplate',
+            NOTICE.heading,
+            'Device',
+            'Health',
+            'Services',
+            'Computer lights',
+        ]);
         await expect(page.locator('main')).toMatchAriaSnapshot(`
             - main:
               - heading "${NOTICE.heading}" [level=2]
@@ -399,6 +589,12 @@ test.describe('the demo', () => {
                 - text: ${NOTICE.v2}
               - region "Device":
                 - heading "Device" [level=2]
+              - region "Health":
+                - heading "Health" [level=2]
+              - region "Services":
+                - heading "Services" [level=2]
+              - region "Computer lights":
+                - heading "Computer lights" [level=2]
         `);
     });
 });

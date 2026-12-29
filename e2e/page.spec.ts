@@ -6,26 +6,36 @@ import {
     axeFindings,
     DEMO,
     expect,
+    expectOverview,
     expectShown,
     infoBodyOf,
     infoWithHost,
     NOTICE,
+    OVERVIEW,
     recordSaid,
+    roomsOf,
     saidOf,
+    sectionOf,
     SHOWN,
     statusLineOf,
     switchReady,
     test,
+    textSize,
+    valuesOf,
 } from './support.ts';
 
+/** The failure callout's title, which each section's first value below it reads after a failure. */
+const UNREACHED = 'The PiKVM could not be reached';
+
 test.describe('the extra, served with the stand-in', () => {
-    test('shows the host name and kvmd version from /api/info, and passes axe in both themes', async ({
+    test('shows the overview from /api/info and the socket, and passes axe in both themes', async ({
         page,
     }) => {
         for (const colorScheme of ['light', 'dark'] as const) {
             await page.emulateMedia({ colorScheme });
             await page.goto('./');
             await expectShown(page, SHOWN.v4plus);
+            await expectOverview(page, OVERVIEW.v4plus);
             expect(await axeFindings(page)).toEqual([]);
         }
     });
@@ -40,7 +50,7 @@ test.describe('the extra, served with the stand-in', () => {
         const host = '<img src=x onerror=alert(1)>';
         await answerInfo(page, infoWithHost(host));
         await page.goto('./');
-        await expectShown(page, { host, kvmd: SHOWN.v4plus.kvmd });
+        await expectShown(page, { ...SHOWN.v4plus, host });
         await expect(page.locator('main img')).toHaveCount(0);
     });
 
@@ -108,6 +118,49 @@ test.describe('when the API cannot be reached', () => {
         await expect(statusLineOf(page)).toContainText('Device loaded.');
     });
 
+    for (const [width, times] of [
+        [320, 1],
+        [320, 2],
+        [1280, 1],
+    ] as const)
+        test(`says what happened in the first value of each section below the Device section, and moves nothing, at ${width} pixels and ${times}x text`, async ({
+            page,
+        }) => {
+            await page.setViewportSize({ width, height: 800 });
+            let fail = () => {};
+            const failed = new Promise<void>((resolve) => {
+                fail = resolve;
+            });
+            await page.route('**/api/info', async (route) => {
+                await failed;
+                await route.abort();
+            });
+            await page.goto('./');
+            await textSize(page, times);
+            const theme = page.getByRole('radio', { name: 'System' });
+            await expect(theme).toBeVisible();
+            await expect(page.getByText('Loading Faceplate.', { exact: true })).toBeVisible();
+            // The failure callout moves what is below it, as it did before these sections, so what
+            // holds still is the distance from the first term, Model, to the theme switch.
+            const model = page.getByRole('term').first();
+            const span = async () =>
+                ((await theme.boundingBox())?.y ?? 0) - ((await model.boundingBox())?.y ?? 0);
+            const before = await span();
+            expect(before).toBeGreaterThan(0);
+            fail();
+            await expect(alertOf(page)).toContainText('The PiKVM could not be reached');
+            const unreached = {
+                Health: [UNREACHED, 'Not known', 'Not known', 'Not known', 'Not known'],
+                Services: [UNREACHED, 'Not known', 'Not known', 'Not known'],
+                'Computer lights': [UNREACHED, 'Not known'],
+            };
+            await expectOverview(page, unreached);
+            // The Device section's callout says why, so its own values stay empty.
+            await expect(valuesOf(sectionOf(page, 'Device'))).toHaveCount(0);
+            await expect(page.locator('main [aria-busy]')).toHaveCount(0);
+            expect(await span()).toBe(before);
+        });
+
     test('shows the failure and Try again once an answer that never comes passes its deadline, before the reload line', async ({
         page,
     }) => {
@@ -119,7 +172,13 @@ test.describe('when the API cannot be reached', () => {
         await expect(alert).toContainText('The PiKVM could not be reached', { timeout: 9500 });
         await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
         expect(Date.now() - started).toBeLessThan(10_000);
-        await expect(page.getByText('Faceplate is slow to load.', { exact: false })).toHaveCount(0);
+        // The Model room's copy holds the reload line's words too, hidden, so the line is found by
+        // its role.
+        await expect(
+            page
+                .getByRole('status', { includeHidden: true })
+                .getByText('Slow to load.', { exact: false })
+        ).toHaveCount(0);
         await page.unrouteAll({ behavior: 'ignoreErrors' });
     });
 
@@ -240,6 +299,7 @@ test.describe('the demo, at the path it deploys to', () => {
             await page.emulateMedia({ colorScheme });
             await page.goto(DEMO);
             await expectShown(page, SHOWN.v4plus);
+            await expectOverview(page, OVERVIEW.v4plus);
             await expect(
                 page.getByRole('heading', { level: 2, name: NOTICE.heading })
             ).toBeVisible();
@@ -269,6 +329,7 @@ test.describe('the demo, at the path it deploys to', () => {
         await page.keyboard.press('ArrowRight');
         await expect(v2).toBeChecked();
         await expectShown(page, SHOWN.v2);
+        await expectOverview(page, OVERVIEW.v2);
         await expect(v2).toBeFocused();
         expect(await axeFindings(page)).toEqual([]);
         await page.keyboard.press('ArrowLeft');
@@ -348,11 +409,11 @@ test.describe('the demo, switching devices', () => {
         await switchReady(page);
         await send(page, 'hold-answers');
         await page.getByRole('radio', { name: NOTICE.v2 }).check();
-        const room = page.locator('.dk-room');
+        const room = roomsOf(sectionOf(page, 'Device')).first();
         // The loading line shows once the wait outlasts `--dk-wait`.
         await expect(room.getByText('Loading the device.', { exact: true })).toBeVisible();
         await expect(room).toHaveAttribute('aria-busy', 'true');
-        await expect(page.locator('.dk-waiting')).toHaveCount(0);
+        await expect(page.locator('.dk-waiting[role="status"]')).toHaveCount(0);
         await expect(page.getByText('Loading Faceplate.')).toHaveCount(0);
         // The first load said nothing, so the switch's words are the only ones.
         await expect.poll(() => saidOf(page)).toEqual(['Loading the device.']);

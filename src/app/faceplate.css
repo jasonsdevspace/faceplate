@@ -7,3 +7,19 @@
 :where(.stalled) {
     --dk-wait: 10s;
 }
+
+/*
+ * A badge for a state that needs care and one for a danger, in design-kit's warning and danger
+ * tones with the page's ground as the text. design-kit's reference asks a page that sets a badge's
+ * ground to set its text too, so the two are chosen as a pair, and the page's ground on either tone
+ * holds 6.3 to 1 or more in both themes. The words say the state, so the color only adds to them.
+ */
+:where(.fp-warning) {
+    --dk-badge-ground: var(--dk-warning);
+    --dk-badge-color: var(--dk-bg);
+}
+
+:where(.fp-danger) {
+    --dk-badge-ground: var(--dk-danger);
+    --dk-badge-color: var(--dk-bg);
+}

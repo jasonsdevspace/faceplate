@@ -31,7 +31,7 @@ export interface KvmdTransport {
     readonly base: URL;
 }
 
-/** What the Device section shows of the device. */
+/** The two facts every answer from `/api/info` has to hold. */
 export interface DeviceInfo {
     /** The device's host name, `node.host`, as kvmd's own pages show it. */
     readonly host: string;
@@ -85,8 +85,8 @@ export const INFO_DEADLINE = 8000;
 export type InfoFields = Readonly<Record<string, unknown>>;
 
 /**
- * `hw` is the field kvmd's legacy `/api/info` answer moves the health and platform into, which the
- * event socket never sends, so the store would keep it forever.
+ * `hw` is the field kvmd's legacy `/api/info` answer moves `health` and `system.platform` into,
+ * which the event socket never sends, so the store would keep it forever.
  */
 const LEGACY_INFO = 'hw';
 
@@ -141,15 +141,26 @@ export const createKvmdClient = ({ fetch, openSocket, base }: KvmdTransport) => 
     };
 
     /**
-     * The fields of the device's info from `/api/info`, without the legacy `hw`, once they hold the
-     * host name and the kvmd version. It throws as `read` does, and `Unreachable` for an answer
-     * without either.
+     * The fields of the device's info from `/api/info`, once they hold the host name and the kvmd
+     * version, with the legacy `hw` put back where the socket sends its fields, as kvmd's own
+     * `get_state_legacy` moves them, read in reverse. It throws as `read` does, and `Unreachable`
+     * for an answer without either.
      */
     const info = async (signal?: AbortSignal): Promise<InfoFields> => {
         const result = await read('info', signal);
         if (!isFields(result) || hostOf(result) === undefined || versionOf(result) === undefined)
             throw new Unreachable('The kvmd API answered with no host name or kvmd version.');
-        return Object.fromEntries(Object.entries(result).filter(([name]) => name !== LEGACY_INFO));
+        const { [LEGACY_INFO]: legacy, ...rest } = result;
+        const health = field(legacy, 'health');
+        const platform = field(legacy, 'platform');
+        const system = field(rest, 'system');
+        return {
+            ...rest,
+            ...(health === undefined ? {} : { health }),
+            ...(platform === undefined || !isFields(system)
+                ? {}
+                : { system: { ...system, platform } }),
+        };
     };
 
     /**

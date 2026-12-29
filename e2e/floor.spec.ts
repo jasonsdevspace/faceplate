@@ -16,12 +16,20 @@ import {
     SHOWN,
     SOCKET,
     test,
+    textSize,
     warningOf,
     writesOf,
 } from './support.ts';
 
 /** The floor, read from its file as the build reads it. */
 const FLOOR = readFileSync(new URL('../kvmd-floor.txt', import.meta.url), 'utf8').trim();
+
+/** The `system` field the V4 Plus profile's socket sends. */
+const SOCKET_SYSTEM = (() => {
+    for (const { event_type, event } of v4plus.events)
+        if (event_type === 'info' && 'system' in event) return event.system;
+    throw new Error('The V4 Plus profile sends no system.');
+})();
 
 /** Below the floor part by part, though above it compared as text or as a decimal. */
 const OLD = '4.99';
@@ -31,6 +39,10 @@ const TITLE = "This PiKVM's kvmd is older than Faceplate supports";
 const textFor = (version: string) =>
     `This PiKVM runs kvmd ${version}, and Faceplate supports kvmd ${FLOOR} or newer. What this page shows might be missing or wrong. Update PiKVM OS to get a newer kvmd.`;
 const LOADED_OLD = `Device loaded. Warning: ${TITLE}.`;
+
+/** The version row's words, with the badge after the version for the one below the floor. */
+const kvmdShown = (version: string) =>
+    version === OLD ? `${version}, Older than supported` : version;
 
 /**
  * Answers `/api/info` with the version given once released, and holds the socket with a pong for
@@ -61,16 +73,11 @@ const loadAt = async (page: Page, version: string) => {
     const answer = await answerLater(page, version);
     await page.goto('./');
     answer.release();
-    await expectShown(page, { host: SHOWN.v4plus.host, kvmd: version });
+    await expectShown(page, { ...SHOWN.v4plus, kvmd: kvmdShown(version) });
     return answer;
 };
 
 const noticeOf = (page: Page) => page.locator('.dk-callout', { hasText: TITLE });
-
-const textSize = (page: Page, times: number) =>
-    page.evaluate((size) => {
-        document.documentElement.style.fontSize = `${size * 100}%`;
-    }, times);
 
 test.describe('the notice for a kvmd below the floor', () => {
     for (const [version, shows] of [
@@ -127,12 +134,13 @@ test.describe('the notice for a kvmd below the floor', () => {
         await expect(noticeOf(page)).toBeVisible();
         const theme = page.getByRole('radio', { name: 'System' });
         const before = await theme.boundingBox();
-        const system = structuredClone(v4plus.http['/api/info'].body.result.system);
+        // The socket sends `system` with its platform, as the legacy `/api/info` answer does not.
+        const system = structuredClone(SOCKET_SYSTEM);
         system.kvmd.version = FLOOR;
         for (const socket of sockets)
             socket.send(JSON.stringify({ event_type: 'info', event: { system } }));
         await expect(noticeOf(page)).toHaveCount(0);
-        await expectShown(page, { host: SHOWN.v4plus.host, kvmd: FLOOR });
+        await expectShown(page, { ...SHOWN.v4plus, kvmd: FLOOR });
         expect(await theme.boundingBox()).toEqual(before);
     });
 
@@ -145,6 +153,9 @@ test.describe('the notice for a kvmd below the floor', () => {
         await expect(page.getByRole('heading')).toHaveText([
             'Faceplate',
             'Device',
+            'Health',
+            'Services',
+            'Computer lights',
             `Warning: ${TITLE}`,
         ]);
         await expect(page.getByRole('heading', { level: 2, name: TITLE })).toBeVisible();
@@ -187,7 +198,7 @@ test.describe('the notice for a kvmd below the floor', () => {
         await expect(page.getByRole('alert')).toContainText('The PiKVM could not be reached');
         fail = false;
         await page.getByRole('button', { name: 'Try again' }).click();
-        await expectShown(page, { host: SHOWN.v4plus.host, kvmd: OLD });
+        await expectShown(page, { ...SHOWN.v4plus, kvmd: kvmdShown(OLD) });
         await expect(noticeOf(page)).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Device' })).toBeFocused();
         await expect.poll(() => saidOf(page)).toEqual([LOADED_OLD]);
@@ -206,7 +217,7 @@ test.describe('the notice for a kvmd below the floor', () => {
             route.fulfill({ contentType: 'application/json', body: infoWithVersion(OLD) })
         );
         await page.goto('./');
-        await expectShown(page, { host: SHOWN.v4plus.host, kvmd: OLD });
+        await expectShown(page, { ...SHOWN.v4plus, kvmd: kvmdShown(OLD) });
         await expect.poll(() => sockets[0]?.pongs ?? 0).toBeGreaterThanOrEqual(1);
         await expect(noticeOf(page)).toHaveText(`Warning: ${TITLE}${textFor(OLD)}`);
         down = true;
@@ -216,6 +227,9 @@ test.describe('the notice for a kvmd below the floor', () => {
         await expect(page.getByRole('heading')).toHaveText([
             'Faceplate',
             'Device',
+            'Health',
+            'Services',
+            'Computer lights',
             `Warning: ${TITLE}`,
         ]);
         await expect(noticeOf(page)).toHaveText(`Warning: ${TITLE}${textFor(OLD)}`);

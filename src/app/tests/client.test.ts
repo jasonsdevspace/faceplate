@@ -10,6 +10,7 @@ import type { Profile } from '../../stand-in/stand-in.ts';
 import {
     createKvmdClient,
     type DeviceInfo,
+    field,
     hostOf,
     INFO_DEADLINE,
     type KvmdTransport,
@@ -47,6 +48,20 @@ const shownOf = (info: unknown): Record<keyof DeviceInfo, string | undefined> =>
 });
 
 describe.each(PROFILES)('the %s profile', (_name, profile, shown) => {
+    it("holds the info fields and the platform's fields the socket sends", async () => {
+        const read = await createKvmdClient(inPageTransport(profile)).info();
+        const sent = new Map<string, unknown>();
+        for (const { event_type, event } of profile.events)
+            if (event_type === 'info' && typeof event === 'object' && event !== null)
+                for (const [name, value] of Object.entries(event)) sent.set(name, value);
+        expect(Object.keys(read).sort()).toEqual([...sent.keys()].sort());
+        const platform = (info: unknown) => {
+            const fields = field(info, 'system', 'platform');
+            return typeof fields === 'object' && fields !== null ? Object.keys(fields).sort() : [];
+        };
+        expect(platform(read)).toEqual(platform(Object.fromEntries(sent)));
+    });
+
     describe('through the demo transport, the core inside the page', () => {
         const client = createKvmdClient(inPageTransport(profile));
 
@@ -113,9 +128,21 @@ describe('the host name', () => {
         });
     });
 
-    it("leaves out the legacy answer's hw, which the socket never sends", async () => {
-        const legacy = { ok: true, result: { ...info.result, hw: { platform: {} } } };
-        expect(await createKvmdClient(answering(legacy)).info()).toEqual(info.result);
+    it("puts the legacy answer's hw back where the socket sends it, and keeps no hw", async () => {
+        const health = { temp: { cpu: 40 } };
+        const platform = { model: 'v2', board: 'rpi4' };
+        const legacy = { ok: true, result: { ...info.result, hw: { health, platform } } };
+        const read = await createKvmdClient(answering(legacy)).info();
+        expect(Object.hasOwn(read, 'hw')).toBe(false);
+        expect(read).toEqual({
+            ...info.result,
+            health,
+            system: { ...info.result.system, platform },
+        });
+    });
+
+    it('passes an answer with no hw through as it came', async () => {
+        expect(await createKvmdClient(answering(info)).info()).toEqual(info.result);
     });
 });
 
