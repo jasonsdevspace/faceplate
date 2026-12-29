@@ -103,7 +103,15 @@ const outOfRoom = (page: Page) =>
         const found: string[] = [];
         for (const room of document.querySelectorAll('main .dk-room')) {
             const box = room.getBoundingClientRect();
-            const copy = room.querySelector(':scope > .dk-room-copy')?.getBoundingClientRect();
+            // The room's grid stretches the copy to the taller of the two, so a value taller than its
+            // copy is one whose room is taller with it than with the copy alone.
+            const alone = (value: Element) => {
+                if (!(value instanceof HTMLElement)) return box.height;
+                value.style.display = 'none';
+                const height = room.getBoundingClientRect().height;
+                value.style.removeProperty('display');
+                return height;
+            };
             for (const value of room.querySelectorAll(':scope > :not(.dk-room-copy)')) {
                 const pieces = [value, ...value.querySelectorAll('*')].filter(
                     (piece) => !piece.matches('.dk-visually-hidden')
@@ -120,7 +128,7 @@ const outOfRoom = (page: Page) =>
                     )
                         found.push(`outside its room: ${piece.textContent}`);
                 }
-                if (copy && value.getBoundingClientRect().height > copy.height + 0.5)
+                if (box.height > alone(value) + 0.5)
                     found.push(`taller than its copy: ${value.textContent}`);
             }
         }

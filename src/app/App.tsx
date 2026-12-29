@@ -85,19 +85,6 @@ const PageWaiting = () => (
 );
 
 /**
- * A room's copy. Where it holds the reload line it is drawn in the status's own markup, so the room
- * is as tall as the line under every text setting, WCAG's text spacing included.
- */
-const Copy = ({ words }: { readonly words: string }) =>
-    words === STALLED ? (
-        <div className="dk-waiting">
-            <p className="dk-loading">{STALLED}</p>
-        </div>
-    ) : (
-        words
-    );
-
-/**
  * A value in its room: the badge, a pause for a screen reader, and the words. It is one span,
  * since the room lays its children side by side and shows only the last, and a badge and its words
  * are one value.
@@ -122,6 +109,22 @@ const Shown = ({ value }: { readonly value: Value }) => {
             {badge}
             {pause} {words}
         </span>
+    );
+};
+
+/**
+ * A room's copy. Where it holds the reload line it is drawn in the status's own markup, and where
+ * it holds a badge in the badge's, so the room is as tall as what it sizes under every font and
+ * text setting, WCAG's text spacing included.
+ */
+const Copy = ({ words }: { readonly words: string | Value }) => {
+    if (typeof words !== 'string') return <Shown value={words} />;
+    return words === STALLED ? (
+        <div className="dk-waiting">
+            <p className="dk-loading">{STALLED}</p>
+        </div>
+    ) : (
+        words
     );
 };
 

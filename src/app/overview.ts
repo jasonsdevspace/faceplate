@@ -25,8 +25,12 @@ export interface Term {
     readonly term: string;
     /** The value, or undefined while the part it comes from has not come. */
     readonly read: (state: DeviceState) => Value | undefined;
-    /** The longest words the value can take, which the room's copy holds. */
-    readonly longest: string;
+    /**
+     * The longest words the value can take, which the room's copy holds, as a value where they
+     * carry a badge, so the copy is drawn in the badge's own markup and is as tall as the value
+     * under every font.
+     */
+    readonly longest: string | Value;
 }
 
 export interface Section {
@@ -287,7 +291,12 @@ export const SECTIONS: readonly [Section, Section, Section, Section] = [
             {
                 term: 'kvmd version',
                 read: ({ info }) => versionValue(info),
-                longest: '4.248 Older than supported',
+                longest: {
+                    text: '4.248',
+                    badge: 'Older than supported',
+                    tone: 'warning',
+                    badgeAfter: true,
+                },
             },
             {
                 term: 'Uptime',
@@ -328,7 +337,7 @@ export const SECTIONS: readonly [Section, Section, Section, Section] = [
             {
                 term: 'Fan',
                 read: ({ info }) => fanValue(info),
-                longest: 'Failed earlier, now 10,000 RPM',
+                longest: { badge: 'Failed earlier', tone: 'warning', text: 'now 10,000 RPM' },
             },
         ],
     },
