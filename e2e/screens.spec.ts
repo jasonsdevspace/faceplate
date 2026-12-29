@@ -118,29 +118,34 @@ const PRESSES: [string, NonNullable<Parameters<Locator['click']>[0]>][] = [
 
 for (const [name, press] of PRESSES)
     test(`leaves a press of a tab with ${name} to the browser`, async ({ page, context }) => {
+        // Each press as a listener on the window hears it, after the page's own: whether the page
+        // kept the browser from following the link, and how often it pushed an address. It is
+        // reported out of the page, since on Linux the browser follows a press with Meta in place.
+        const heard: { prevented: boolean; pushed: number }[] = [];
+        await page.exposeFunction('heardPress', (prevented: boolean, pushed: number) =>
+            heard.push({ prevented, pushed })
+        );
+        await page.addInitScript(() => {
+            let pushed = 0;
+            const push = history.pushState.bind(history);
+            history.pushState = (...args: Parameters<History['pushState']>) => {
+                pushed += 1;
+                push(...args);
+            };
+            for (const type of ['click', 'auxclick'])
+                window.addEventListener(type, (event) => {
+                    const report: unknown = Reflect.get(window, 'heardPress');
+                    if (typeof report === 'function')
+                        Reflect.apply(report, window, [event.defaultPrevented, pushed]);
+                });
+        });
         await page.goto('./');
         await expect(tabsOf(page)).toBeVisible();
-        // A listener on the window hears each press after the page's own, so it reads whether the
-        // page kept the browser from following the link.
-        await page.evaluate(() => {
-            const prevented: boolean[] = [];
-            Object.assign(window, { prevented });
-            for (const type of ['click', 'auxclick'])
-                window.addEventListener(type, (event) => prevented.push(event.defaultPrevented));
-        });
-        const length = await page.evaluate(() => history.length);
         const opened: Page[] = [];
         context.on('page', (other) => opened.push(other));
         await tabsOf(page).getByRole('link', { name: 'Computers' }).click(press);
-        await expect
-            .poll(() => page.evaluate((): unknown => Reflect.get(window, 'prevented')))
-            .not.toEqual([]);
-        expect(await page.evaluate((): unknown => Reflect.get(window, 'prevented'))).not.toContain(
-            true
-        );
-        expect(page.url()).not.toMatch(/computers\.html$/);
-        expect(await page.evaluate(() => history.length)).toBe(length);
-        await expect(overviewHeading(page)).toBeVisible();
+        await expect.poll(() => heard.length).toBeGreaterThan(0);
+        expect(heard.filter(({ prevented, pushed }) => prevented || pushed > 0)).toEqual([]);
         for (const other of opened) await other.close();
     });
 
