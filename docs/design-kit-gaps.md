@@ -38,12 +38,11 @@ to design-kit's conventions.
   and Pointer Lock APIs are the platform's part of the job, and neither React Aria nor Radix has
   such a piece.
 - **Ties.** None to React beyond its own component. The video and the input messages are kvmd's
-  protocol. A generic piece would stop at the
-  surface: focus, capture, the way out and the status, with the stream and the messages left to the
-  app.
+  protocol. A generic piece would stop at the surface: focus, capture, the way out and the status,
+  with the stream and the messages left to the app.
 - **What a move would take.** The surface drawn apart from the kvmd adapter, and design-kit's
   hand checks with a screen reader on each platform.
-- **Outcome.** A gap, as of December 27, 2026.
+- **Outcome.** A gap, as of December 29, 2026.
 
 ## A status light
 
@@ -63,7 +62,7 @@ to design-kit's conventions.
   edge in forced colors and with no axe findings in light, dark and forced colors, at 320 pixels at
   one and two times the text size and at 1280. `src/app/tests/overview.test.ts` holds each state's
   words and badge.
-- **Outcome.** Covered by design-kit, as of December 28, 2026.
+- **Outcome.** Covered by design-kit, as of December 29, 2026.
 
 ## A grid of screen thumbnails
 
@@ -72,8 +71,8 @@ to design-kit's conventions.
   `dk-row-actions` group. design-kit's button draws the computer in use by `current`, as a place,
   with `aria-current` and `Highlight` in forced colors, and a switch under way by `busy`, which says
   its words once the wait is long and stops a second press. A tile that is itself a button has
-  neither state, so each tile holds a button instead. A snapshot of each port that refreshes in place
-  is unchecked, since kvmd gives a snapshot of the active port alone.
+  neither state, so each tile holds a button instead. A snapshot of each port that refreshes in
+  place is unchecked, since kvmd gives a snapshot of the active port alone.
 - **Where it lives.** The Computers screen, in `src/app/computers.tsx` and `src/app/tile.tsx`, as
   design-kit's tile with actions written as its reference writes it, with no rule of Faceplate's
   own.
@@ -103,7 +102,7 @@ to design-kit's conventions.
 - **Ties.** None to React. The keys go out as kvmd's input messages, which the app sends.
 - **What a move would take.** Cells of different widths in the button grid, with the arrow keys
   moving between rows of uneven length.
-- **Outcome.** Unchecked against the button grid, as of December 27, 2026.
+- **Outcome.** Unchecked against the button grid, as of December 29, 2026.
 
 ## A loading line over its room copy
 
@@ -126,7 +125,9 @@ to design-kit's conventions.
   320 pixels and twice the text, and the theme switch moved 64 pixels when the line came. Each other
   section's first room draws its copy in the loading line's own markup, a `dk-loading` paragraph,
   since as plain words it was shorter than the line under WCAG text spacing, and the theme switch
-  moved 64 pixels at 1280 pixels as the values came.
+  moved 64 pixels at 1280 pixels as the values came. The Computers screen's room holds the first
+  HTML's statuses on a first load and a `dk-loading` line, "Loading the computers.", after that,
+  both in design-kit's markup.
 - **Another app.** Any app that loads data into a part that has to hold its room meanwhile.
 - **Ties.** None to React or to kvmd.
 - **What a move would take.** Nothing, since it shipped in design-kit 0.9.25.
@@ -138,8 +139,10 @@ to design-kit's conventions.
   where the page's fit is checked too. There, with the script blocked, it does not move as the
   reload line shows either, and the reload line is no taller than the room copy. The fit is also
   checked at 320 and 1280 pixels, at one and two times the text size, in both themes and in forced
-  colors.
-- **Outcome.** Moved, as of December 28, 2026.
+  colors. The Computers screen's describe in `e2e/layout.spec.ts` holds the theme switch still from
+  the first HTML's statuses through "Loading the computers." to the ports, and
+  `e2e/first-html.spec.ts` keeps the Computers file's waiting statuses through hydration.
+- **Outcome.** Moved, as of December 29, 2026.
 
 ## A room that keeps its height once its part comes
 
@@ -153,7 +156,11 @@ to design-kit's conventions.
   value, which design-kit's room draws as a grid of the two side by side, clipped to show the last,
   so the room is as tall as the taller of the two. Each value is one child of its room, since the
   room shows only its last child, and a copy that holds a badge is drawn in the badge's own markup,
-  so it is as tall as the value under every font and text setting.
+  so it is as tall as the value under every font and text setting. The Computers screen's room keeps
+  four tiles as its copy, `TilesCopy` in `src/app/tile.tsx`, beside the ports, which sit with the
+  danger callout in one `dk-stack` in `src/app/computers.tsx`, since the room shows only its last
+  child. The chunk's failure box, `Opened` in `src/app/App.tsx`, is a `dk-stack` too. The design-kit
+  issue's criterion for a part with several children covers both stacks.
 - **Another app.** Any page whose parts hold data of differing length, such as a dashboard of
   values. design-kit's own site header keeps a copy beside what it sizes, and web.dev's guide to
   layout shift recommends keeping a placeholder's space once content loads.
@@ -163,11 +170,50 @@ to design-kit's conventions.
 - **design-kit issue.**
   [jasonsdevspace/design-kit#1724](https://github.com/jasonsdevspace/design-kit/issues/1724).
 - **Bytes.** None of Faceplate's own style, since the copy stays in design-kit's markup. Each room's
-  copy is in the first HTML, part of the overview's 3,100 bytes there.
+  copy is in the first HTML, part of the overview's 3,100 bytes there. The Computers screen's tile
+  copy is 111 bytes of the scripts, gzipped, measured by cutting it from a build, since without it
+  the main script is 219 bytes smaller and the Computers chunk 108 larger as the tile moves there.
+  It is 175 of the Computers file's 2,038 gzipped bytes of first HTML.
 - **Tests.** `e2e/layout.spec.ts`, on both Playwright profiles: no heading and not the theme switch
   moves as `/api/info` and then the socket's whole states come, for the V4 Plus, the V2 and a V2
   with its drive turned off, at 320 and 1280 pixels and one and two times the text size, with and
   without WCAG text spacing. `e2e/overview.spec.ts` holds every piece of every value inside its
   room's box and no value taller than its copy, with each badge shown, at 320 pixels at one and two
-  times the text size and at 1280.
-- **Outcome.** Moving, as of December 28, 2026.
+  times the text size and at 1280. The Computers screen's describe in `e2e/layout.spec.ts` holds the
+  theme switch still as the ports come, at 320 and 1280 pixels, at one and two times the text size,
+  with and without WCAG text spacing.
+- **Outcome.** Moving, as of December 29, 2026.
+
+## Focus on a screen's heading as it opens
+
+- **What it does.** Moves focus to the new screen's heading when a tab opens it, and when Back or
+  Forward does, and, when the Switch goes away while focus is on the Computers screen, moves it with
+  the screen to the overview's heading. Focus stays where it is when the visitor is elsewhere, such
+  as on the demo's picker.
+- **Closest design-kit piece.** `useArrivalFocus`, whose reference names the view a tab bar opens
+  and treats Back and Forward as a press through the Navigation API, with `useKeptFocus` for a
+  change no press asked for that takes away the focused control. Where it may fall short is that its
+  reference gives no focus to a view drawn for the first time on Back or Forward, and the overview
+  and the Computers screen are components of their own, so Back draws the new screen's heading for
+  the first time. [Record
+  12](decisions/0012-each-screen-is-a-file-of-its-own-in-the-extras-folder.md) decides that Back and
+  Forward move focus to the new screen's heading, and one heading kept across both screens and keyed
+  on the screen has not been tried against it.
+- **Where it lives.** `useScreen`, `Tabs`, `go` and the effect for a Switch that goes away in
+  `src/app/App.tsx`, which call design-kit's `useFocusAfterDraw` from the tab's handler, a
+  `popstate` listener and that effect, with the screens in `src/app/screens.ts`.
+- **Another app.** Any app with a tab bar. design-kit's own reference shows one, with Play, History
+  and Players.
+- **Ties.** React for the hook, though design-kit also has `focusOnArrival` without it. None to
+  kvmd, beyond the Switch's port count that tells when it goes away.
+- **What a move would take.** Nothing in design-kit, if the trial holds. Faceplate would use
+  `useArrivalFocus` on one heading keyed on the screen and `useKeptFocus` for the Switch that goes
+  away, with today's focus tests kept as the floor, and record 12 amended if focus on Back changes.
+- **Bytes.** 105 bytes of the main script, gzipped, measured by cutting from a build the focus in
+  the tab's handler, the `popstate` listener and the effect for a Switch that goes away, with
+  `useFocusAfterDraw` kept for Try again.
+- **Tests.** `e2e/screens.spec.ts` holds focus after a tab press, a press with a modifier left to
+  the browser, the overview's heading focused when the Switch goes away under a port, and focus
+  kept on the demo's picker. `e2e/computers.spec.ts` holds focus on the heading of the screen Back
+  and Forward open.
+- **Outcome.** Unchecked against `useArrivalFocus` and `useKeptFocus`, as of December 29, 2026.
