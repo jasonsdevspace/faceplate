@@ -43,6 +43,10 @@ root, and `scripts/floor.test.ts` holds the README and the security policy to it
 - A kvmd newer than a release is not refused, so a device that updates PiKVM OS keeps Faceplate
   working wherever the API has not changed.
 - The floor is raised by hand in each place that names it at each release.
+- At each floor bump, `git ls-remote` reads the commit the new version's tag names,
+  `kvmd-stock.json` moves to that commit, and the theme's checks run again against it. The tag is
+  read then and never in CI, since a tag moved upstream changes nothing under test, and
+  `scripts/floor.test.ts` holds the pin's version to the floor.
 
 ## How it is tested
 

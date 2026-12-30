@@ -65,6 +65,12 @@ jobs:
             - name: Install check
               run: npm run installs
 
+            # kvmd's own web folder at the commit kvmd-stock.json pins, which the unit tests read.
+            # It is fetched on every run with no cache, since the fetch takes about as long as
+            # restoring one, and a cache would carry one branch's copy into another branch's run.
+            - name: Fetch kvmd's stock pages
+              run: npm run kvmd-stock
+
             - name: Unit tests
               run: npm run test:run
 
