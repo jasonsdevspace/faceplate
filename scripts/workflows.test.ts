@@ -383,7 +383,7 @@ describe('the build and the browser jobs', () => {
     });
 
     // The unit tests read kvmd's stock pages and fail without them, so the fetch comes first.
-    it("fetches kvmd's stock pages before the unit tests, after the install in the checks job and in verify", () => {
+    it("fetches kvmd's stock pages before the unit tests, after the install in CI's Lint, test and build job, and in verify", () => {
         const order = ['npm ci --ignore-scripts', 'npm run kvmd-stock', 'npm run test:run'];
         expect(runsIn(jobs['verify'] ?? '').filter((run) => order.includes(run))).toEqual(order);
         expect(verifySteps().filter((step) => order.includes(step))).toEqual(order.slice(1));

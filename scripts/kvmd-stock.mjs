@@ -7,8 +7,8 @@
  * commit's path is always the pinned one. A version's tag can be moved upstream, so the commit is
  * what is fetched and checked, never the tag.
  *
- * Run as `npm run kvmd-stock`. The exported functions take the cache root and the pin, and only
- * that run passes the defaults, so no test writes the real cache.
+ * Run as `npm run kvmd-stock`. `fetchStock` takes the cache root and the pin, and only that run
+ * passes the real ones, so no test writes the real cache.
  */
 import { execFile } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
@@ -53,11 +53,13 @@ export const readPin = () => {
 };
 
 /**
- * Settings given to every git call, which win over any config file. No hook runs, a remote is
- * reached only over https or a local path, and every object fetched is checked.
+ * Settings given to every git call, which win over any config file. No hook or file system
+ * monitor runs, a remote is reached only over https or a local path, and every object fetched is
+ * checked.
  */
 const SETTINGS = [
     'core.hooksPath=/dev/null',
+    'core.fsmonitor=false',
     'protocol.allow=never',
     'protocol.https.allow=always',
     'protocol.file.allow=always',
@@ -82,8 +84,8 @@ const envFor = (root) => ({
 });
 
 /**
- * Runs git on one folder of the cache, with that folder's own git data and work tree named, and
- * gives what it prints.
+ * Runs git on one folder of the cache and gives what it prints. The folder's git data and work
+ * tree are named on every call, so git never finds a repository by searching up from it.
  *
  * @param {string} root the cache root
  * @param {string} folder the folder git works in
@@ -117,8 +119,8 @@ const stderrOf = (error) =>
         : String(error);
 
 /**
- * A folder already at the commit's path that is not the whole pinned folder, which is never
- * written over.
+ * The error for a folder at the commit's path that is not the whole pinned folder. It names the
+ * folder to delete, since the script never writes over a folder it did not just check.
  *
  * @param {string} folder
  * @param {string} reason
@@ -150,7 +152,8 @@ const reuse = async (root, folder, commit) => {
     const head = await headOf(root, folder);
     if (head === undefined) throw refusal(folder, 'has no HEAD');
     if (head !== commit) throw refusal(folder, `is at ${head}, not ${commit}`);
-    const changed = await git(root, folder, ['status', '--porcelain']);
+    // A file kvmd's own ignore rules hide is still a change to the folder the tests read.
+    const changed = await git(root, folder, ['status', '--porcelain', '--ignored']);
     if (changed !== '') throw refusal(folder, `holds changes:\n${changed.trimEnd()}\n`);
 };
 
@@ -190,13 +193,14 @@ const fetchInto = async (root, folder, { repository, version, commit }) => {
         );
     }
 
-    // Read from the commit's own tree before anything is checked out, so a link never lands on disk
-    // and the tests never read through one out of the folder.
+    // Read from the commit's own tree before anything is checked out, so a link under web/ never
+    // lands on disk and the tests never read through one out of the folder.
     const entries = (
         await git(root, folder, ['ls-tree', '-r', '-z', '--full-tree', commit, '--', 'web/'])
     )
         .split('\0')
         .filter((entry) => entry !== '');
+    if (entries.length === 0) throw new Error(`${repository} at ${commit} has nothing under web/`);
     for (const entry of entries) {
         const [mode = '', path = ''] = entry.split(/ \S+ \S+\t/);
         if (mode === '120000') throw new Error(`${repository} at ${commit} has a symlink, ${path}`);

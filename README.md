@@ -152,12 +152,13 @@ off and npm skips `prepare` with them.
 `npm run verify` runs what CI's "Lint, test and build" job runs: the type check of the scripts, the
 stand-in, the page, the demo, the browser tests and the Lighthouse audit, the lint rules, the
 formatting, a prose check, a check that everything names the Node version in `.nvmrc`, a check that
-npm runs no install scripts or fetches a package from git or an address, the tests, which hold the
-workflows to the rules every workflow follows, the stand-in to kvmd's answers and the built extra to
-its layout and budgets, the README and the security policy to the kvmd floor, and then the build.
-CI's other jobs run `npm run e2e`, `npm run lighthouse` and the real-values check. A push to main
-runs every one of CI's jobs through the deploy workflow, which publishes the demo to GitHub Pages
-once they all pass.
+npm runs no install scripts or fetches a package from git or an address, a fetch of kvmd's own web
+folder at the commit `kvmd-stock.json` pins, which needs the network once after each install, the
+tests, which hold the workflows to the rules every workflow follows, the stand-in to kvmd's answers
+and the built extra to its layout and budgets, the README, the security policy and the stock pages'
+pin to the kvmd floor, and then the build. CI's other jobs run `npm run e2e`, `npm run lighthouse`
+and the real-values check. A push to main runs every one of CI's jobs through the deploy workflow,
+which publishes the demo to GitHub Pages once they all pass.
 
 ### The page
 
