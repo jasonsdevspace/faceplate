@@ -173,7 +173,7 @@ const Ports = ({
         });
     };
 
-    // The callout and the list are one box, the room's last child, which the room shows.
+    // The callout and the list are one box, since the room draws one element over its copy.
     return (
         <div className="dk-stack">
             <Callout

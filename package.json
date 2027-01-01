@@ -63,7 +63,7 @@
         "ws": "8.23.2"
     },
     "dependencies": {
-        "@jasonsdevspace/design-kit": "0.9.25",
+        "@jasonsdevspace/design-kit": "0.9.26",
         "react": "19.3.1",
         "react-dom": "19.3.1"
     }

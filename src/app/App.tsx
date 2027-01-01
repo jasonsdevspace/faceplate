@@ -95,8 +95,8 @@ const PageWaiting = () => (
 
 /**
  * A value in its room: the badge, a pause for a screen reader, and the words. It is one span,
- * since the room lays its children side by side and shows only the last, and a badge and its words
- * are one value.
+ * since a room that keeps its copy draws the copy and one element over each other, and bare text
+ * would drop below the copy.
  */
 const Shown = ({ value }: { readonly value: Value }) => {
     const badge =
@@ -182,10 +182,9 @@ interface Missing {
 
 /**
  * One term and its value. The `dd` holds a room with the copy of the longest words the value can
- * take, and the copy stays once the value comes, where design-kit's reference takes it out, since a
- * value shorter than its copy would pull everything below it up. While the value is on its way the
- * room is busy, unless it holds the first HTML's statuses, since design-kit keeps a status out of a
- * busy part.
+ * take, marked to keep the copy once the value comes, since a value shorter than its copy would
+ * pull everything below it up. While the value is on its way the room is busy, unless it holds the
+ * first HTML's statuses, since design-kit keeps a status out of a busy part.
  */
 const Row = ({
     term,
@@ -219,7 +218,7 @@ const Row = ({
         <div>
             <dt>{term.term}</dt>
             <dd>
-                <div className="dk-room" aria-busy={busy ? true : undefined}>
+                <div className="dk-room dk-room-keep-copy" aria-busy={busy ? true : undefined}>
                     <div className="dk-room-copy" aria-hidden="true" inert>
                         <Copy words={term.longest} line={first && missing.lined === true} />
                     </div>
@@ -492,7 +491,7 @@ class Opened extends Component<{ readonly children: ReactNode }, { readonly fail
     override render() {
         const { failed } = this.state;
         // The callout is drawn empty from the start, so its words are read as they come, and it
-        // shares one box with the ports, since the room shows only its last child.
+        // shares one box with the ports, since the room draws one element over its copy.
         return (
             <div className="dk-stack">
                 <Callout
@@ -560,10 +559,13 @@ const Computers = ({
                 <p>{COMPUTERS_LEAD}</p>
                 <Unreached failed={failed} tryAgain={tryAgain} />
                 {/*
-                 * The copy stays beside the ports once they come, as the overview's rooms keep theirs,
+                 * The room keeps its copy once the ports come, as the overview's rooms keep theirs,
                  * so ports whose words are shorter than the copy's leave everything below in place.
                  */}
-                <div className="dk-room" aria-busy={waiting && !first ? true : undefined}>
+                <div
+                    className="dk-room dk-room-keep-copy"
+                    aria-busy={waiting && !first ? true : undefined}
+                >
                     {failed ? null : (
                         <div className="dk-room-copy" aria-hidden="true" inert>
                             <TilesCopy />

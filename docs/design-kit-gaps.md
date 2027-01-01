@@ -149,27 +149,28 @@ to design-kit's conventions.
 - **What it does.** Keeps a room's copy once its part comes, so a value shorter than the longest
   words it can take leaves its row as tall as before, and nothing below it moves as the values
   arrive.
-- **Closest design-kit piece.** The `dk-room` above, which takes its copy away once its part comes,
-  so on design-kit 0.9.25 a value shorter than its copy shrinks its row and moves everything below
-  it up. In the overview's first prototype six of eight cases moved, by 24 to 505 pixels.
-- **Where it lives.** The overview, where each value's room leaves its `dk-room-copy` beside the
-  value, which design-kit's room draws as a grid of the two side by side, clipped to show the last,
-  so the room is as tall as the taller of the two. Each value is one child of its room, since the
-  room shows only its last child, and a copy that holds a badge is drawn in the badge's own markup,
-  so it is as tall as the value under every font and text setting. The Computers screen's room keeps
-  four tiles as its copy, `TilesCopy` in `src/app/tile.tsx`, beside the ports, which sit with the
-  danger callout in one `dk-stack` in `src/app/computers.tsx`, since the room shows only its last
-  child. The chunk's failure box, `Opened` in `src/app/App.tsx`, is a `dk-stack` too. The design-kit
-  issue's criterion for a part with several children covers both stacks.
+- **Closest design-kit piece.** A `dk-room` marked `dk-room-keep-copy`, from design-kit 0.9.26,
+  which keeps its copy once its part comes and draws the two in one place. Before that release the
+  room took its copy away once its part came, so a value shorter than its copy shrank its row and
+  moved everything below it up. In the overview's first prototype six of eight cases moved, by 24
+  to 505 pixels.
+- **Where it lives.** Each of the overview's value rooms and the Computers screen's room, in
+  design-kit's `dk-room-keep-copy` written as its reference writes it, from the first HTML on, in
+  place of the copy Faceplate left beside each value on 0.9.25. Each value is one `span` after its
+  copy, since the room draws the copy and one element in one place, and a copy that holds a badge is
+  drawn in the badge's own markup, so it is as tall as the value under every font and text setting.
+  The Computers screen's room keeps four tiles as its copy, `TilesCopy` in `src/app/tile.tsx`, and
+  the ports sit with the danger callout in one `dk-stack` in `src/app/computers.tsx`, as does the
+  chunk's failure box, `Opened` in `src/app/App.tsx`.
 - **Another app.** Any page whose parts hold data of differing length, such as a dashboard of
   values. design-kit's own site header keeps a copy beside what it sizes, and web.dev's guide to
   layout shift recommends keeping a placeholder's space once content loads.
 - **Ties.** None to React or to kvmd.
-- **What a move would take.** An opt-in room in design-kit that keeps its copy once its part comes,
-  opt-in so pages on 0.9.25 keep today's behavior, and the overview moving to it once it ships.
+- **What a move would take.** Nothing, since it shipped in design-kit 0.9.26.
 - **design-kit issue.**
   [jasonsdevspace/design-kit#1724](https://github.com/jasonsdevspace/design-kit/issues/1724).
-- **Bytes.** None of Faceplate's own style, since the copy stays in design-kit's markup. Each room's
+- **Bytes.** None of Faceplate's own style, since the rules are design-kit's and count against its
+  budgets. Each room's
   copy is in the first HTML, part of the overview's 3,100 bytes there. The Computers screen's tile
   copy is 111 bytes of the scripts, gzipped, measured by cutting it from a build, since without it
   the main script is 219 bytes smaller and the Computers chunk 108 larger as the tile moves there.
@@ -182,7 +183,34 @@ to design-kit's conventions.
   times the text size and at 1280. The Computers screen's describe in `e2e/layout.spec.ts` holds the
   theme switch still as the ports come, at 320 and 1280 pixels, at one and two times the text size,
   with and without WCAG text spacing.
-- **Outcome.** Moving, as of December 29, 2026.
+- **Outcome.** Moved, in design-kit 0.9.26, as of December 31, 2026.
+
+## A wait timed to design-kit's
+
+- **What it does.** Times two changes of Faceplate's own to design-kit's `--dk-wait`: the status
+  line says "Loading the device." once a load after Try again has run that long, and the Computers
+  screen draws the other ports off once a switch has run that long, so a fast answer shows and says
+  nothing.
+- **Closest design-kit piece.** `waitOf()` from `./controls`, from design-kit 0.9.26, which gives an
+  element's `--dk-wait` in milliseconds. Where it falls short is that 0.9.26 ships it in the busy
+  button's module, so importing it in the entry brings `attachBusy` out of the Computers chunk and
+  takes the demo's entry script to 90,173 gzipped bytes, past its 90,000 budget.
+- **Where it lives.** `WAIT` in `src/app/App.tsx` and in `src/app/computers.tsx`, 400 ms each, the
+  value `--dk-wait` has in design-kit's tokens. A page that sets `--dk-wait` gets design-kit's
+  sheet on the new value and Faceplate's two changes on the old one.
+- **Another app.** Any page that times a change of its own to a busy button's or a loading line's
+  wait, as design-kit's reference shows for a status line.
+- **Ties.** None to React or to kvmd.
+- **What a move would take.** `waitOf` in a module of its own in design-kit, then both waits read
+  through it from the element each is for, in
+  [jasonsdevspace/faceplate#53](https://github.com/jasonsdevspace/faceplate/issues/53).
+- **design-kit issue.**
+  [jasonsdevspace/design-kit#1775](https://github.com/jasonsdevspace/design-kit/issues/1775).
+- **Bytes.** Two constants in the scripts, and none of Faceplate's own style.
+- **Tests.** `e2e/computers.spec.ts` draws one button off at the press and the rest off only after
+  400 ms, on both Playwright profiles. `e2e/page.spec.ts` says "Loading the device." on the status
+  line once a load after Try again outlasts the wait.
+- **Outcome.** Moving, as of December 31, 2026.
 
 ## Focus on a screen's heading as it opens
 
