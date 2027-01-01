@@ -421,33 +421,20 @@ test('shows the failed load with Try again on the Computers screen, and no copy 
     await expect(section.getByRole('list')).toHaveCount(0);
 });
 
-// design-kit's own wait, and a page's own `--dk-wait`, which the wait follows.
-for (const [name, own, wait] of [
-    ["design-kit's wait", undefined, 400],
-    ["a page's own wait", '1.5s', 1500],
-] as const) {
-    test(`draws one button off at the press and the rest off only after ${name}`, async ({
-        page,
-    }) => {
-        await page.route(SET_ACTIVE, (route) => route.fulfill(TAKEN));
-        await page.clock.install();
-        await openComputers(page);
-        // Set through the CSSOM, since the page's policy refuses an inline style sheet.
-        if (own !== undefined)
-            await page.evaluate((value) => {
-                document.documentElement.style.setProperty('--dk-wait', value);
-            }, own);
-        await expect(listOf(page).getByRole('listitem')).toHaveCount(4);
-        await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
-        await buttonOf(page, 'Use', 2).click();
-        const off = listOf(page).locator('button[aria-disabled="true"]');
-        await expect(off).toHaveCount(1);
-        await page.clock.runFor(wait - 1);
-        await expect(off).toHaveCount(1);
-        await page.clock.runFor(1);
-        await expect(off).toHaveCount(4);
-    });
-}
+test('draws one button off at the press and the rest off only after the wait', async ({ page }) => {
+    await page.route(SET_ACTIVE, (route) => route.fulfill(TAKEN));
+    await page.clock.install();
+    await openComputers(page);
+    await expect(listOf(page).getByRole('listitem')).toHaveCount(4);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+    await buttonOf(page, 'Use', 2).click();
+    const off = listOf(page).locator('button[aria-disabled="true"]');
+    await expect(off).toHaveCount(1);
+    await page.clock.runFor(399);
+    await expect(off).toHaveCount(1);
+    await page.clock.runFor(1);
+    await expect(off).toHaveCount(4);
+});
 
 test('holds a drive light on for a second after it goes out', async ({ page }) => {
     const sockets = await relaySocket(page);

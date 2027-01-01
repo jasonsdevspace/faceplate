@@ -1,4 +1,4 @@
-import { attachThemeSwitch, waitOf } from '@jasonsdevspace/design-kit/controls';
+import { attachThemeSwitch } from '@jasonsdevspace/design-kit/controls';
 import {
     Button,
     Callout,
@@ -12,7 +12,6 @@ import {
     Component,
     lazy,
     type ReactNode,
-    type RefObject,
     Suspense,
     useCallback,
     useEffect,
@@ -57,6 +56,9 @@ import { TilesCopy } from './tile.tsx';
  * still a change a screen reader hears.
  */
 const SETTLE = 100;
+
+/** How long a load runs before the status line says it is loading, `--dk-wait`. */
+const WAIT = 400;
 
 /**
  * Where the load stands. A load is `again` once an earlier one has ended, as after Try again or a
@@ -329,11 +331,7 @@ const OldKvmd = ({ store }: { readonly store: DeviceStore }) => {
  * The device's load, kept above the screens since more than one reads its store and link: it
  * loads, keeps the store live and says the result of a load a visitor asked for.
  */
-const useDevice = (
-    client: KvmdClient,
-    openLogin: () => void,
-    body: RefObject<HTMLElement | null>
-) => {
+const useDevice = (client: KvmdClient, openLogin: () => void) => {
     const [loaded, setLoaded] = useState<Loaded>({ state: 'loading', again: false });
     // Each press of Try again counts, and starts the load again.
     const [attempt, setAttempt] = useState(0);
@@ -363,8 +361,7 @@ const useDevice = (
         const asked = retrying.current || client !== opened.current;
         if (asked && ended.current)
             say(() => (loading.current && !signal.aborted ? 'Loading the device.' : null), {
-                // Settled for the `--dk-wait` the screen's loading line waits by, in the body.
-                settle: waitOf(body.current ?? document.documentElement),
+                settle: WAIT,
             });
         client.info(signal).then(
             (info) => {
@@ -399,7 +396,7 @@ const useDevice = (
             }
         );
         return () => controller.abort();
-    }, [client, openLogin, say, attempt, body]);
+    }, [client, openLogin, say, attempt]);
 
     const tryAgain = () => {
         retrying.current = true;
@@ -662,8 +659,7 @@ const Frame = ({
     screen: first,
 }: Props & { readonly notice?: ReactNode; readonly screen: Screen }) => {
     const theme = useRef<HTMLDivElement>(null);
-    const body = useRef<HTMLElement>(null);
-    const { loaded, tryAgain } = useDevice(client, openLogin, body);
+    const { loaded, tryAgain } = useDevice(client, openLogin);
     const heading = useId();
     const focusNext = useFocusAfterDraw();
     const arrived = useCallback(() => focusNext(heading), [focusNext, heading]);
@@ -715,7 +711,7 @@ const Frame = ({
             <header className="dk-app-bar">
                 <h1 className="dk-app-title">Faceplate</h1>
             </header>
-            <main id="main-content" tabIndex={0} className="dk-app-body" ref={body}>
+            <main id="main-content" tabIndex={0} className="dk-app-body">
                 {notice}
                 {loaded.state === 'loaded' ? <OutOfDate link={loaded.link} /> : null}
                 {screen === 'computers' ? (

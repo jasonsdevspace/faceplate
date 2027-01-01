@@ -185,6 +185,33 @@ to design-kit's conventions.
   with and without WCAG text spacing.
 - **Outcome.** Moved, in design-kit 0.9.26, as of December 31, 2026.
 
+## A wait timed to design-kit's
+
+- **What it does.** Times two changes of Faceplate's own to design-kit's `--dk-wait`: the status
+  line says "Loading the device." once a load after Try again has run that long, and the Computers
+  screen draws the other ports off once a switch has run that long, so a fast answer shows and says
+  nothing.
+- **Closest design-kit piece.** `waitOf()` from `./controls`, from design-kit 0.9.26, which gives an
+  element's `--dk-wait` in milliseconds. Where it falls short is that 0.9.26 ships it in the busy
+  button's module, so importing it in the entry brings `attachBusy` out of the Computers chunk and
+  takes the demo's entry script to 90,173 gzipped bytes, past its 90,000 budget.
+- **Where it lives.** `WAIT` in `src/app/App.tsx` and in `src/app/computers.tsx`, 400 ms each, the
+  value `--dk-wait` has in design-kit's tokens. A page that sets `--dk-wait` gets design-kit's
+  sheet on the new value and Faceplate's two changes on the old one.
+- **Another app.** Any page that times a change of its own to a busy button's or a loading line's
+  wait, as design-kit's reference shows for a status line.
+- **Ties.** None to React or to kvmd.
+- **What a move would take.** `waitOf` in a module of its own in design-kit, then both waits read
+  through it from the element each is for, in
+  [jasonsdevspace/faceplate#53](https://github.com/jasonsdevspace/faceplate/issues/53).
+- **design-kit issue.**
+  [jasonsdevspace/design-kit#1775](https://github.com/jasonsdevspace/design-kit/issues/1775).
+- **Bytes.** Two constants in the scripts, and none of Faceplate's own style.
+- **Tests.** `e2e/computers.spec.ts` draws one button off at the press and the rest off only after
+  400 ms, on both Playwright profiles. `e2e/page.spec.ts` says "Loading the device." on the status
+  line once a load after Try again outlasts the wait.
+- **Outcome.** Moving, as of December 31, 2026.
+
 ## Focus on a screen's heading as it opens
 
 - **What it does.** Moves focus to the new screen's heading when a tab opens it, and when Back or
