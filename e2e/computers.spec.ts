@@ -432,7 +432,11 @@ for (const [name, own, wait] of [
         await page.route(SET_ACTIVE, (route) => route.fulfill(TAKEN));
         await page.clock.install();
         await openComputers(page);
-        if (own !== undefined) await page.addStyleTag({ content: `:root { --dk-wait: ${own}; }` });
+        // Set through the CSSOM, since the page's policy refuses an inline style sheet.
+        if (own !== undefined)
+            await page.evaluate((value) => {
+                document.documentElement.style.setProperty('--dk-wait', value);
+            }, own);
         await expect(listOf(page).getByRole('listitem')).toHaveCount(4);
         await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
         await buttonOf(page, 'Use', 2).click();
