@@ -3,8 +3,9 @@
  * use. This is a chunk of its own, loaded only once the Switch reports ports, so a device with no
  * Switch never loads it.
  */
+import { waitOf } from '@jasonsdevspace/design-kit/controls';
 import { Button, Callout, useBusy, useStatus } from '@jasonsdevspace/design-kit/react';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useHeld } from './held.ts';
 import { field, type KvmdClient, Refused, SessionEnded } from './kvmd.ts';
@@ -18,14 +19,6 @@ import { Tile } from './tile.tsx';
  */
 export const SYNC_DEADLINE = 8000;
 
-/**
- * How long a switch runs before the other ports are drawn off, in milliseconds. It matches
- * `--dk-wait`, which a busy button waits before it is drawn busy, and is a number here since a
- * script cannot wait on a custom property, so a switch as fast as the recorded ones draws no port
- * off.
- */
-const WAIT = 400;
-
 /** What failed, for the danger callout. */
 type Failure = { readonly port: number; readonly kind: 'unreached' | 'refused' | 'unsynced' };
 
@@ -37,17 +30,22 @@ const FAILED: Readonly<Record<Failure['kind'], string>> = {
         "The Switch didn't report the change. Check that it's connected to the PiKVM. If it switches later, this page updates.",
 };
 
-/** Whether `on` has held for `WAIT`, so a short spell of it shows nothing. */
-const useLate = (on: boolean) => {
+/**
+ * Whether `on` has held for the `--dk-wait` the ports' busy button waits before it is drawn busy,
+ * read from the list that holds the ports, so a switch as fast as the recorded ones draws no port
+ * off.
+ */
+const useLate = (on: boolean, list: RefObject<HTMLElement | null>) => {
     const [late, setLate] = useState(false);
     useEffect(() => {
         if (!on) {
             setLate(false);
             return undefined;
         }
-        const timer = window.setTimeout(() => setLate(true), WAIT);
+        const wait = waitOf(list.current ?? document.documentElement);
+        const timer = window.setTimeout(() => setLate(true), wait);
         return () => window.clearTimeout(timer);
-    }, [on]);
+    }, [on, list]);
     return late;
 };
 
@@ -130,7 +128,8 @@ const Ports = ({
     // No port is in use while the Switch moves, and the port it moves to is busy.
     const inUse = synced ? now : undefined;
     const moving = asked !== null || !synced;
-    const late = useLate(moving);
+    const rows = useRef<HTMLUListElement>(null);
+    const late = useLate(moving, rows);
 
     // The port in use is said once each time it changes, and never as the screen first draws.
     const said = useRef(inUse);
@@ -173,7 +172,7 @@ const Ports = ({
         });
     };
 
-    // The callout and the list are one box, the room's last child, which the room shows.
+    // The callout and the list are one box, since the room draws one element over its copy.
     return (
         <div className="dk-stack">
             <Callout
@@ -187,7 +186,7 @@ const Ports = ({
             >
                 {failure ? <p>{FAILED[failure.kind]}</p> : null}
             </Callout>
-            <ul className="dk-rows dk-rows-tiles" role="list" aria-labelledby={heading}>
+            <ul ref={rows} className="dk-rows dk-rows-tiles" role="list" aria-labelledby={heading}>
                 {Array.from({ length: ports }, (_, port) => (
                     <Port
                         key={port}

@@ -1,4 +1,4 @@
-import { attachThemeSwitch } from '@jasonsdevspace/design-kit/controls';
+import { attachThemeSwitch, waitOf } from '@jasonsdevspace/design-kit/controls';
 import {
     Button,
     Callout,
@@ -12,6 +12,7 @@ import {
     Component,
     lazy,
     type ReactNode,
+    type RefObject,
     Suspense,
     useCallback,
     useEffect,
@@ -57,9 +58,6 @@ import { TilesCopy } from './tile.tsx';
  */
 const SETTLE = 100;
 
-/** How long a load runs before the status line says it is loading, `--dk-wait`. */
-const WAIT = 400;
-
 /**
  * Where the load stands. A load is `again` once an earlier one has ended, as after Try again or a
  * new client, and only the page's first load draws the first HTML's waiting lines.
@@ -95,8 +93,8 @@ const PageWaiting = () => (
 
 /**
  * A value in its room: the badge, a pause for a screen reader, and the words. It is one span,
- * since the room lays its children side by side and shows only the last, and a badge and its words
- * are one value.
+ * since a room that keeps its copy draws the copy and one element over each other, and bare text
+ * would drop below the copy.
  */
 const Shown = ({ value }: { readonly value: Value }) => {
     const badge =
@@ -182,10 +180,9 @@ interface Missing {
 
 /**
  * One term and its value. The `dd` holds a room with the copy of the longest words the value can
- * take, and the copy stays once the value comes, where design-kit's reference takes it out, since a
- * value shorter than its copy would pull everything below it up. While the value is on its way the
- * room is busy, unless it holds the first HTML's statuses, since design-kit keeps a status out of a
- * busy part.
+ * take, marked to keep the copy once the value comes, since a value shorter than its copy would
+ * pull everything below it up. While the value is on its way the room is busy, unless it holds the
+ * first HTML's statuses, since design-kit keeps a status out of a busy part.
  */
 const Row = ({
     term,
@@ -219,7 +216,7 @@ const Row = ({
         <div>
             <dt>{term.term}</dt>
             <dd>
-                <div className="dk-room" aria-busy={busy ? true : undefined}>
+                <div className="dk-room dk-room-keep-copy" aria-busy={busy ? true : undefined}>
                     <div className="dk-room-copy" aria-hidden="true" inert>
                         <Copy words={term.longest} line={first && missing.lined === true} />
                     </div>
@@ -332,7 +329,11 @@ const OldKvmd = ({ store }: { readonly store: DeviceStore }) => {
  * The device's load, kept above the screens since more than one reads its store and link: it
  * loads, keeps the store live and says the result of a load a visitor asked for.
  */
-const useDevice = (client: KvmdClient, openLogin: () => void) => {
+const useDevice = (
+    client: KvmdClient,
+    openLogin: () => void,
+    body: RefObject<HTMLElement | null>
+) => {
     const [loaded, setLoaded] = useState<Loaded>({ state: 'loading', again: false });
     // Each press of Try again counts, and starts the load again.
     const [attempt, setAttempt] = useState(0);
@@ -362,7 +363,8 @@ const useDevice = (client: KvmdClient, openLogin: () => void) => {
         const asked = retrying.current || client !== opened.current;
         if (asked && ended.current)
             say(() => (loading.current && !signal.aborted ? 'Loading the device.' : null), {
-                settle: WAIT,
+                // Settled for the `--dk-wait` the screen's loading line waits by, in the body.
+                settle: waitOf(body.current ?? document.documentElement),
             });
         client.info(signal).then(
             (info) => {
@@ -397,7 +399,7 @@ const useDevice = (client: KvmdClient, openLogin: () => void) => {
             }
         );
         return () => controller.abort();
-    }, [client, openLogin, say, attempt]);
+    }, [client, openLogin, say, attempt, body]);
 
     const tryAgain = () => {
         retrying.current = true;
@@ -492,7 +494,7 @@ class Opened extends Component<{ readonly children: ReactNode }, { readonly fail
     override render() {
         const { failed } = this.state;
         // The callout is drawn empty from the start, so its words are read as they come, and it
-        // shares one box with the ports, since the room shows only its last child.
+        // shares one box with the ports, since the room draws one element over its copy.
         return (
             <div className="dk-stack">
                 <Callout
@@ -560,10 +562,13 @@ const Computers = ({
                 <p>{COMPUTERS_LEAD}</p>
                 <Unreached failed={failed} tryAgain={tryAgain} />
                 {/*
-                 * The copy stays beside the ports once they come, as the overview's rooms keep theirs,
+                 * The room keeps its copy once the ports come, as the overview's rooms keep theirs,
                  * so ports whose words are shorter than the copy's leave everything below in place.
                  */}
-                <div className="dk-room" aria-busy={waiting && !first ? true : undefined}>
+                <div
+                    className="dk-room dk-room-keep-copy"
+                    aria-busy={waiting && !first ? true : undefined}
+                >
                     {failed ? null : (
                         <div className="dk-room-copy" aria-hidden="true" inert>
                             <TilesCopy />
@@ -657,7 +662,8 @@ const Frame = ({
     screen: first,
 }: Props & { readonly notice?: ReactNode; readonly screen: Screen }) => {
     const theme = useRef<HTMLDivElement>(null);
-    const { loaded, tryAgain } = useDevice(client, openLogin);
+    const body = useRef<HTMLElement>(null);
+    const { loaded, tryAgain } = useDevice(client, openLogin, body);
     const heading = useId();
     const focusNext = useFocusAfterDraw();
     const arrived = useCallback(() => focusNext(heading), [focusNext, heading]);
@@ -709,7 +715,7 @@ const Frame = ({
             <header className="dk-app-bar">
                 <h1 className="dk-app-title">Faceplate</h1>
             </header>
-            <main id="main-content" tabIndex={0} className="dk-app-body">
+            <main id="main-content" tabIndex={0} className="dk-app-body" ref={body}>
                 {notice}
                 {loaded.state === 'loaded' ? <OutOfDate link={loaded.link} /> : null}
                 {screen === 'computers' ? (
