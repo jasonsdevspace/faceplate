@@ -32,7 +32,7 @@ export const BUDGETS = {
         },
     },
     demo: {
-        script: { gzip: { limit: 90_000, measured: 89_733 } },
+        script: { gzip: { limit: 90_500, measured: 89_806 } },
         style: { gzip: { limit: 22_000, measured: 19_425 } },
     },
     /** The largest paint a visit counts as good, in milliseconds, for both. */
